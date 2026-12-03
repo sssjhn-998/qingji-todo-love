@@ -1,0 +1,8 @@
+{
+    "versionCode":  19,
+    "versionName":  "1.5.4-love",
+    "releaseNotes":  "1. 专为小黄宝宝定制的轻记专属版（OPPO A1 ColorOS 深度适配）\n2. 内置樱花奶霜等 5 套低饱和皮肤、恋爱纪念日时光卡、农历腊月二十生日提醒与隐藏小信彩蛋\n3. 支持开机自动高速检测更新，内置多 CDN 国内直连加速，一键完成升级",
+    "apkUrl":  "https://fastly.jsdelivr.net/gh/sssjhn-998/qingji-todo-love@ota-v1.5.4/qingji-love-v1.5.4.apk",
+    "sha256":  "7798fab6e7cd28f9148e072d21affb0264506448dc5f47eeafd3468c7bf14d85",
+    "forceUpdate":  false
+}
