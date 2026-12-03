@@ -334,10 +334,10 @@ fun LoveSplashOverlay(
                         border = BorderStroke(0.6.dp, primary.copy(alpha = 0.22f))
                     ) {
                         Text(
-                            text = "${LoveConfig.LOVE_START_DISPLAY}  →  Today",
+                            text = "${LoveConfig.COUPLE_SHORT}  ·  ${LoveConfig.LOVE_START_DISPLAY} → Today",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.8.sp,
+                            letterSpacing = 0.6.sp,
                             color = primary,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
                         )
@@ -423,10 +423,10 @@ fun LoveSplashOverlay(
                 }
             } else {
                 Text(
-                    text = "${LoveConfig.LOVE_START_DISPLAY} · 为${LoveConfig.NICKNAME}定制",
+                    text = "${LoveConfig.LOVE_START_DISPLAY} · ${LoveConfig.COUPLE_SHORT}",
                     fontSize = 11.sp,
-                    letterSpacing = 0.6.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                    letterSpacing = 0.8.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
                 )
             }
         }

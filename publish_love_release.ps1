@@ -1,7 +1,7 @@
 ﻿param(
-    [string]$Version = "1.5.4-love",
-    [int]$VersionCode = 19,
-    [string]$Notes = "1. 专为小黄宝宝定制的轻记专属版（OPPO A1 ColorOS 深度适配）`n2. 内置樱花奶霜等 5 套低饱和皮肤、恋爱纪念日时光卡、农历腊月二十生日提醒与隐藏小信彩蛋`n3. 支持开机自动高速检测更新，内置多 CDN 国内直连加速，一键完成升级",
+    [string]$Version = "1.5.5-love",
+    [int]$VersionCode = 20,
+    [string]$Notes = "1. 正式更名为「森语轻记」（森取自胡森茂，语取自黄语嫣），换上全新定制「森叶 × 樱心」柔和图标`n2. 全面润色开屏寄语、时段问候、时光卡与隐藏小信文案，更贴合日常温柔称呼「小黄」`n3. 内置固定高速更新源，每次打开自动检测并一键升级",
     [switch]$SkipBuild
 )
 
@@ -105,7 +105,7 @@ $pagesBody | & $gh api -X POST "repos/$repo/pages" --input - *> $null
 # 6. 同步发布 GitHub Release
 & $gh release delete $tag --repo $repo --yes *> $null
 $ErrorActionPreference = $prevEap
-& $gh release create $tag $srcApk --repo $repo --title "轻记 · 专属版 $tag" --notes $Notes
+& $gh release create $tag $srcApk --repo $repo --title "森语轻记 $tag" --notes $Notes
 
 # 7. 刷新 jsDelivr CDN 缓存
 curl.exe -s "https://purge.jsdelivr.net/gh/$repo@ota/version.json" | Out-Null

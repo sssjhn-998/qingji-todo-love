@@ -328,10 +328,10 @@ fun OurTimeCardSheet(
                         Spacer(modifier = Modifier.height(12.dp))
 
                         Text(
-                            text = "我们的时光卡",
+                            text = "我们的时光卡 · ${LoveConfig.COUPLE_SHORT}",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 1.2.sp,
+                            letterSpacing = 1.0.sp,
                             color = primary
                         )
 

@@ -345,7 +345,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onExportBackup = {
                         val stamp = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)
-                        exportBackupLauncher.launch("轻记专属版备份-$stamp.json")
+                        exportBackupLauncher.launch("森语轻记备份-$stamp.json")
                     },
                     onImportBackup = {
                         importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
