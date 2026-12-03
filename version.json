@@ -1,0 +1,8 @@
+{
+    "versionCode":  20,
+    "versionName":  "1.5.5-love",
+    "releaseNotes":  "1. 正式更名为「森语轻记」（森取自胡森茂，语取自黄语嫣），换上全新定制「森叶 × 樱心」柔和图标\n2. 全面润色开屏寄语、时段问候、时光卡与隐藏小信文案，更贴合日常温柔称呼「小黄」\n3. 内置固定高速更新源，每次打开自动检测并一键升级",
+    "apkUrl":  "https://fastly.jsdelivr.net/gh/sssjhn-998/qingji-todo-love@ota-v1.5.5/qingji-love-v1.5.5.apk",
+    "sha256":  "3dc243a7edd81fd288800e9ed06d4f66459efc021f589eb1418561666385041e",
+    "forceUpdate":  false
+}
