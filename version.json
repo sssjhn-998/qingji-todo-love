@@ -1,0 +1,8 @@
+{
+    "versionCode":  23,
+    "versionName":  "1.5.8-love",
+    "releaseNotes":  "1. 完整同步主线 v1.5.8 全部核心升级：新增「不在最近任务中显示（防误划清理）」开关、:island 独立轻量守护进程与跨进程数据库同步\n2. 升级 GitHub Pages 10 倍速直连下载 + 多 CDN 自动容灾，打开软件与切回前台均自动静默检测新版本\n3. 专属「森语轻记」视觉与文案（胡森茂 × 黄语嫣 / 小黄），含森叶樱心图标、5 套低饱和皮肤、农历腊月二十生日提醒与可选灵动岛",
+    "apkUrl":  "https://sssjhn-998.github.io/qingji-todo-love/qingji-love-v1.5.8.apk",
+    "sha256":  "37561a19f1e19c39ee18ceb5746bb09d7779c9cd08d4c5220719c6b6cd11051b",
+    "forceUpdate":  false
+}
