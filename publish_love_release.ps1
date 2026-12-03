@@ -33,8 +33,12 @@ if (!$token) { throw "GitHub 授权失败，请重试 gh auth login" }
 $authRemote = "https://x-access-token:${token}@github.com/$repo.git"
 
 # 1. 如独立仓库 sssjhn-998/qingji-todo-love 尚不存在，自动创建公开仓库（GitHub Pages + jsDelivr 加速必需）
-$repoCheck = & $gh repo view $repo 2>$null
-if ($LASTEXITCODE -ne 0) {
+$prevEap = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+& $gh repo view $repo *> $null
+$repoExists = ($LASTEXITCODE -eq 0)
+$ErrorActionPreference = $prevEap
+if (-not $repoExists) {
     Write-Host "正在自动创建独立仓库 https://github.com/$repo ..." -ForegroundColor Cyan
     & $gh repo create $repo --public --description "轻记 · 专属定制版（OPPO A1 ColorOS + 独立高速 OTA）"
 }
@@ -93,13 +97,14 @@ Pop-Location
 Remove-Item -Recurse -Force $tmpOta
 
 # 5. 自动开启 GitHub Pages（源：ota 分支根目录），实现 15 秒零缓存实时检测
-try {
-    $pagesBody = '{"source":{"branch":"ota","path":"/"}}'
-    $pagesBody | & $gh api -X POST "repos/$repo/pages" --input - 2>$null | Out-Null
-} catch {}
+$prevEap = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+$pagesBody = '{"source":{"branch":"ota","path":"/"}}'
+$pagesBody | & $gh api -X POST "repos/$repo/pages" --input - *> $null
 
 # 6. 同步发布 GitHub Release
-try { & $gh release delete $tag --repo $repo --yes 2>$null | Out-Null } catch {}
+& $gh release delete $tag --repo $repo --yes *> $null
+$ErrorActionPreference = $prevEap
 & $gh release create $tag $srcApk --repo $repo --title "轻记 · 专属版 $tag" --notes $Notes
 
 # 7. 刷新 jsDelivr CDN 缓存
