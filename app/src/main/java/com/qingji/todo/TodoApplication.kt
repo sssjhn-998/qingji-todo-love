@@ -5,6 +5,7 @@ import com.qingji.todo.data.AppPreferences
 import com.qingji.todo.data.TodoDatabase
 import com.qingji.todo.data.TodoRepository
 import com.qingji.todo.lockscreen.LockScreenTodoManager
+import com.qingji.todo.lockscreen.LockScreenWakeService
 import com.qingji.todo.ota.OtaCheckWorker
 import com.qingji.todo.ota.OtaUpdateManager
 import com.qingji.todo.reminder.ReminderScheduler
@@ -26,12 +27,16 @@ class TodoApplication : Application() {
         super.onCreate()
         ReminderScheduler.ensureNotificationChannel(this)
         LockScreenTodoManager.ensureChannel(this)
-        OtaUpdateManager.ensureChannel(this)
-        // 专属版默认关闭后台 OTA 自动检查，防止被 vivo 主线版本误覆盖
-        if (AppPreferences.isOtaAutoPushEnabled(this) && AppPreferences.getOtaFeedUrl(this).isNotBlank()) {
-            OtaCheckWorker.schedulePeriodicCheck(this)
-        } else {
-            OtaCheckWorker.cancelPeriodicCheck(this)
+        // 仅在主进程初始化守护服务与专属高速 OTA 定时检查，保持 :island 守护进程极致轻量低内存
+        val isMainProcess = getProcessName() == packageName
+        if (isMainProcess) {
+            LockScreenWakeService.syncState(this)
+            OtaUpdateManager.ensureChannel(this)
+            if (AppPreferences.isOtaAutoPushEnabled(this)) {
+                OtaCheckWorker.schedulePeriodicCheck(this)
+            } else {
+                OtaCheckWorker.cancelPeriodicCheck(this)
+            }
         }
     }
 }

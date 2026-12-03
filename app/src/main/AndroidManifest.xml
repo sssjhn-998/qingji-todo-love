@@ -68,12 +68,13 @@
                 android:value="Optional floating Dynamic Island due-time reminder capsule for scheduled to-do alerts" />
         </service>
 
-        <!-- 可选无障碍顶层图层服务：仅用于 TYPE_ACCESSIBILITY_OVERLAY 置顶状态栏之上覆盖前置挖孔 -->
+        <!-- 独立轻量进程（:island）的无障碍顶层图层服务：划掉主 App 不被误杀，锁屏与灵动岛持续有效 -->
         <service
             android:name=".island.IslandAccessibilityService"
             android:exported="true"
             android:label="@string/accessibility_island_label"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:process=":island">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
             </intent-filter>
@@ -82,11 +83,12 @@
                 android:resource="@xml/island_accessibility_config" />
         </service>
 
-        <!-- 可选锁屏小组件亮屏守护服务 -->
+        <!-- 可选锁屏小组件亮屏守护服务（独立 :island 进程，划掉主任务不销毁） -->
         <service
             android:name=".lockscreen.LockScreenWakeService"
             android:exported="false"
             android:stopWithTask="false"
+            android:process=":island"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"

@@ -27,7 +27,9 @@ import com.qingji.todo.TodoApplication
 import com.qingji.todo.data.AppPreferences
 import com.qingji.todo.data.TodoBackupManager
 import com.qingji.todo.island.DynamicIslandOverlayService
+import com.qingji.todo.island.IslandAccessibilityService
 import com.qingji.todo.lockscreen.LockScreenTodoManager
+import com.qingji.todo.lockscreen.LockScreenWakeService
 import com.qingji.todo.lockscreen.LockScreenWidgetActivity
 import com.qingji.todo.love.LoveStats
 import com.qingji.todo.love.LoveStatsCalculator
@@ -82,6 +84,7 @@ class MainActivity : ComponentActivity() {
 
     private var otaUiState by mutableStateOf<OtaUiState>(OtaUiState.Idle)
     private var otaAutoPushEnabled by mutableStateOf(true)
+    private var lastAutoOtaCheckAtMs: Long = 0L
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -130,6 +133,7 @@ class MainActivity : ComponentActivity() {
         selectedSkin = LoveSkin.fromId(AppPreferences.getSelectedSkinId(this))
         splashEnabled = AppPreferences.isSplashEnabled(this)
         healthStatus = ColorOsHelper.inspectStatus(this)
+        ColorOsHelper.applyExcludeFromRecents(this, AppPreferences.isExcludeFromRecents(this))
         loveStats = LoveStatsCalculator.calculate()
         otaAutoPushEnabled = AppPreferences.isOtaAutoPushEnabled(this)
 
@@ -157,6 +161,7 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(Unit) {
                     // 每次打开软件自动检测专属固定高速源，发现新版本直接弹出升级提示
                     if (otaAutoPushEnabled) {
+                        lastAutoOtaCheckAtMs = System.currentTimeMillis()
                         checkForOtaUpdate(silent = true)
                     }
                 }
@@ -165,12 +170,27 @@ class MainActivity : ComponentActivity() {
                 DisposableEffect(lifecycleOwner) {
                     val observer = LifecycleEventObserver { _, event ->
                         if (event == Lifecycle.Event.ON_RESUME) {
+                            ColorOsHelper.applyExcludeFromRecents(
+                                this@MainActivity,
+                                AppPreferences.isExcludeFromRecents(this@MainActivity)
+                            )
                             loveStats = LoveStatsCalculator.calculate()
                             verifyPendingSettingIfAny()
+                            LockScreenWakeService.syncState(this@MainActivity)
                             lifecycleScope.launch {
                                 (application as TodoApplication).repository.syncExternalSurfaces()
                             }
+                            // 每次切回 App（间隔 >= 2 分钟）自动静默复检新版本
+                            val now = System.currentTimeMillis()
+                            if (otaAutoPushEnabled && now - lastAutoOtaCheckAtMs >= 120_000L) {
+                                lastAutoOtaCheckAtMs = now
+                                checkForOtaUpdate(silent = true)
+                            }
                         } else if (event == Lifecycle.Event.ON_STOP) {
+                            ColorOsHelper.applyExcludeFromRecents(
+                                this@MainActivity,
+                                AppPreferences.isExcludeFromRecents(this@MainActivity)
+                            )
                             // 退后台或即将锁屏时静默刷新一次锁屏待办清单，确保 ColorOS 锁屏立即可见
                             lifecycleScope.launch {
                                 val repo = (application as TodoApplication).repository
@@ -279,6 +299,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onAdjustIslandTopOffset = { offsetDp ->
                         AppPreferences.setIslandTopOffsetDp(this, offsetDp)
+                        IslandAccessibilityService.dispatchSyncConfig(this, topOffsetDp = offsetDp)
                         healthStatus = ColorOsHelper.inspectStatus(this)
                         DynamicIslandOverlayService.showReminder(
                             context = this,
@@ -313,6 +334,7 @@ class MainActivity : ComponentActivity() {
                     onToggleLockScreenTodo = { enabled ->
                         AppPreferences.setLockScreenTodoEnabled(this, enabled)
                         healthStatus = ColorOsHelper.inspectStatus(this)
+                        LockScreenWakeService.syncState(this)
                         lifecycleScope.launch {
                             val repo = (application as TodoApplication).repository
                             if (enabled) {
@@ -321,6 +343,11 @@ class MainActivity : ComponentActivity() {
                                 LockScreenTodoManager.cancel(this@MainActivity)
                             }
                         }
+                    },
+                    onToggleExcludeFromRecents = { enabled ->
+                        AppPreferences.setExcludeFromRecents(this, enabled)
+                        ColorOsHelper.applyExcludeFromRecents(this, enabled)
+                        healthStatus = ColorOsHelper.inspectStatus(this)
                     },
                     onTestLockScreenTodo = {
                         lifecycleScope.launch {

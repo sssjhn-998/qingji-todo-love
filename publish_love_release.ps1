@@ -1,7 +1,7 @@
 ﻿param(
-    [string]$Version = "1.5.5-love",
-    [int]$VersionCode = 20,
-    [string]$Notes = "1. 正式更名为「森语轻记」（森取自胡森茂，语取自黄语嫣），换上全新定制「森叶 × 樱心」柔和图标`n2. 全面润色开屏寄语、时段问候、时光卡与隐藏小信文案，更贴合日常温柔称呼「小黄」`n3. 内置固定高速更新源，每次打开自动检测并一键升级",
+    [string]$Version = "1.5.8-love",
+    [int]$VersionCode = 23,
+    [string]$Notes = "1. 完整同步主线 v1.5.8 全部核心升级：新增「不在最近任务中显示（防误划清理）」开关、:island 独立轻量守护进程与跨进程数据库同步`n2. 升级 GitHub Pages 10 倍速直连下载 + 多 CDN 自动容灾，打开软件与切回前台均自动静默检测新版本`n3. 专属「森语轻记」视觉与文案（胡森茂 × 黄语嫣 / 小黄），含森叶樱心图标、5 套低饱和皮肤、农历腊月二十生日提醒与可选灵动岛",
     [switch]$SkipBuild
 )
 
@@ -77,7 +77,7 @@ $manifest = [ordered]@{
     versionCode  = $VersionCode
     versionName  = $Version
     releaseNotes = $Notes
-    apkUrl       = "https://fastly.jsdelivr.net/gh/$repo@$otaTag/$apkName"
+    apkUrl       = "https://sssjhn-998.github.io/qingji-todo-love/$apkName"
     sha256       = $sha256
     forceUpdate  = $false
 } | ConvertTo-Json -Depth 3

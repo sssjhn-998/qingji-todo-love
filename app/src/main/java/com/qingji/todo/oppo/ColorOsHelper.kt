@@ -1,6 +1,7 @@
 package com.qingji.todo.oppo
 
 import android.Manifest
+import android.app.ActivityManager
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
@@ -74,6 +75,7 @@ data class ColorOsHealthStatus(
     val islandTopOffsetDp: Int = 0,
     val lockScreenTodoEnabled: Boolean = true,
     val lockScreenChannelReady: Boolean = true,
+    val excludeFromRecents: Boolean = true,
     val widgetOpacityPercent: Int = 100,
     val widgetLoveBadgeEnabled: Boolean = true,
     val widgetPinnedCount: Int = 0
@@ -177,6 +179,7 @@ object ColorOsHelper {
             islandTopOffsetDp = AppPreferences.getIslandTopOffsetDp(context),
             lockScreenTodoEnabled = AppPreferences.isLockScreenTodoEnabled(context),
             lockScreenChannelReady = LockScreenTodoManager.isChannelReady(context),
+            excludeFromRecents = AppPreferences.isExcludeFromRecents(context),
             widgetOpacityPercent = AppPreferences.getWidgetOpacityPercent(context),
             widgetLoveBadgeEnabled = AppPreferences.isWidgetLoveBadgeEnabled(context),
             widgetPinnedCount = widgetCount
@@ -344,6 +347,16 @@ object ColorOsHelper {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         startSafely(context, intent)
+    }
+
+    fun applyExcludeFromRecents(context: Context, exclude: Boolean) {
+        try {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            am.appTasks?.forEach { task ->
+                task.setExcludeFromRecents(exclude)
+            }
+        } catch (_: Exception) {
+        }
     }
 
     fun requestPinTodoWidget(context: Context): Boolean {
