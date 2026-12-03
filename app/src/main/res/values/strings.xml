@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">轻记待办</string>
-    <string name="widget_name">轻记待办卡片</string>
-    <string name="widget_description">适配 OriginOS 圆角卡片，支持桌面直接勾选完成与一键快速新建待办，可自由缩放为 4×2 或 4×4。</string>
+    <string name="app_name">轻记 · 专属版</string>
+    <string name="widget_name">轻记 · 专属待办卡片</string>
+    <string name="widget_description">适配 OPPO ColorOS 的专属待办卡片，支持桌面直接勾选、纪念日展示与一键快记，可自由缩放为 4×2 或 4×4。</string>
+    <string name="accessibility_island_label">轻记 · 专属版 灵动岛顶层置顶</string>
+    <string name="accessibility_island_desc">仅在您主动开启灵动岛时用于置顶状态栏并贴合前置挖孔；绝不读取、收集或监听任何屏幕内容。</string>
 </resources>

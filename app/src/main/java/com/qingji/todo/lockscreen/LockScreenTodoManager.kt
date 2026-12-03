@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import com.qingji.todo.R
 import com.qingji.todo.data.AppPreferences
 import com.qingji.todo.data.TodoItem
+import com.qingji.todo.island.IslandAccessibilityService
 import com.qingji.todo.reminder.NotificationActionReceiver
 import com.qingji.todo.reminder.ReminderScheduler
 import com.qingji.todo.ui.MainActivity
@@ -24,9 +25,9 @@ import com.qingji.todo.ui.QuickAddActivity
 import com.qingji.todo.util.DateTimeUtil
 
 /**
- * 适配 vivo OriginOS 锁屏机制的「苹果风小组件卡片」管理器：
- * - 采用 RemoteViews 自定义小组件外观（标题栏 + 数量 + 逾期胶囊 + 右上角蓝色 + 按钮 + 最多 4 条独立可勾选圆圈待办）
- * - 使用独立 IMPORTANCE_HIGH 静音通道（无声无震动，同时确保 OriginOS 亮屏锁屏页直接完整展示，不被折叠隐藏）
+ * 适配 OPPO ColorOS 锁屏机制的「待办小组件卡片」管理器：
+ * - 采用 RemoteViews 自定义卡片外观（标题栏 + 数量 + 逾期胶囊 + 右上角 + 按钮 + 最多 4 条独立可勾选圆圈待办）
+ * - 使用独立 IMPORTANCE_HIGH 静音通道（无声无震动，同时确保 ColorOS 锁屏页直接完整展示）
  */
 object LockScreenTodoManager {
 
@@ -66,10 +67,10 @@ object LockScreenTodoManager {
 
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "锁屏待办小组件卡片",
+            "锁屏待办卡片",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "以苹果风小组件卡片形式在 vivo 锁屏界面直接展示并逐条勾选待办（静音不打扰）"
+            description = "在 ColorOS 锁屏界面直接展示待办清单并支持逐条勾选（静音不打扰）"
             setSound(null, null)
             enableVibration(false)
             enableLights(false)
@@ -94,6 +95,11 @@ object LockScreenTodoManager {
         if (!AppPreferences.isLockScreenTodoEnabled(appContext)) {
             cancel(appContext)
             return false
+        }
+
+        if (!forceRepush && IslandAccessibilityService.isEnabled(appContext)) {
+            cancel(appContext)
+            return true
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

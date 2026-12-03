@@ -28,16 +28,20 @@ import com.qingji.todo.data.AppPreferences
 import com.qingji.todo.data.TodoBackupManager
 import com.qingji.todo.island.DynamicIslandOverlayService
 import com.qingji.todo.lockscreen.LockScreenTodoManager
-import com.qingji.todo.lockscreen.LockScreenWakeService
 import com.qingji.todo.lockscreen.LockScreenWidgetActivity
+import com.qingji.todo.love.LoveStats
+import com.qingji.todo.love.LoveStatsCalculator
+import com.qingji.todo.love.SplashLaunchMode
+import com.qingji.todo.oppo.CheckableSetting
+import com.qingji.todo.oppo.ColorOsHealthStatus
+import com.qingji.todo.oppo.ColorOsHelper
+import com.qingji.todo.oppo.PermissionVerificationFeedback
+import com.qingji.todo.ota.OtaCheckWorker
 import com.qingji.todo.ota.OtaReleaseInfo
 import com.qingji.todo.ota.OtaUiState
 import com.qingji.todo.ota.OtaUpdateManager
+import com.qingji.todo.ui.theme.LoveSkin
 import com.qingji.todo.ui.theme.QingJiTheme
-import com.qingji.todo.vivo.CheckableSetting
-import com.qingji.todo.vivo.OriginOsHealthStatus
-import com.qingji.todo.vivo.OriginOsHelper
-import com.qingji.todo.vivo.PermissionVerificationFeedback
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.LocalDate
@@ -51,17 +55,25 @@ class MainActivity : ComponentActivity() {
     }
 
     private var healthStatus by mutableStateOf(
-        OriginOsHealthStatus(
-            isVivoDevice = true,
+        ColorOsHealthStatus(
+            isOppoDevice = true,
             notificationsGranted = true,
             exactAlarmsGranted = true,
             ignoringBatteryOptimizations = true
         )
     )
+    private var selectedSkin by mutableStateOf(LoveSkin.SAKURA_CREAM)
+    private var splashEnabled by mutableStateOf(true)
+    private var splashMode by mutableStateOf(SplashLaunchMode.NONE)
+    private var loveStats by mutableStateOf(LoveStatsCalculator.calculate())
+
     private var externalEditTodoId by mutableStateOf<Long?>(null)
     private var showStartupPermissionDialog by mutableStateOf(false)
     private var showSettingsSheet by mutableStateOf(false)
-    private var showVivoManualConfirmDialog by mutableStateOf(false)
+    private var showThemeSheet by mutableStateOf(false)
+    private var showColorOsManualConfirmDialog by mutableStateOf(false)
+    private var showSpecialDayDialog by mutableStateOf(false)
+    private var showOtaUpdateDialog by mutableStateOf(false)
     private var lastVerificationFeedback by mutableStateOf<PermissionVerificationFeedback?>(null)
 
     private var pendingSettingCheck: CheckableSetting? = null
@@ -69,7 +81,6 @@ class MainActivity : ComponentActivity() {
     private var pendingInstallApk: File? = null
 
     private var otaUiState by mutableStateOf<OtaUiState>(OtaUiState.Idle)
-    private var otaFeedUrl by mutableStateOf("")
     private var otaAutoPushEnabled by mutableStateOf(true)
 
     private val notificationPermissionLauncher =
@@ -116,22 +127,37 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        healthStatus = OriginOsHelper.inspectStatus(this)
-        otaFeedUrl = AppPreferences.getOtaFeedUrl(this)
+        selectedSkin = LoveSkin.fromId(AppPreferences.getSelectedSkinId(this))
+        splashEnabled = AppPreferences.isSplashEnabled(this)
+        healthStatus = ColorOsHelper.inspectStatus(this)
+        loveStats = LoveStatsCalculator.calculate()
         otaAutoPushEnabled = AppPreferences.isOtaAutoPushEnabled(this)
 
-        if (!healthStatus.coreReady) {
-            showStartupPermissionDialog = true
-        }
         handleIncomingIntent(intent)
 
+        // 从小组件点击编辑或通知直达时跳过开屏；否则根据首次标记与设置决定展示开屏
+        val skipForDirectAction = externalEditTodoId != null ||
+            intent?.getBooleanExtra(OtaUpdateManager.EXTRA_OPEN_OTA_UPDATE, false) == true
+
+        splashMode = LoveStatsCalculator.decideSplashMode(
+            hasSeenFirstWelcome = AppPreferences.hasSeenFirstWelcome(this),
+            splashEnabled = splashEnabled,
+            skipForDirectAction = skipForDirectAction
+        )
+
+        // 若无需开屏，直接按需弹出权限体检或特殊日期卡片；若正在开屏则等待开屏结束后再弹，绝不打断仪式感
+        if (splashMode == SplashLaunchMode.NONE) {
+            triggerPostSplashPrompts()
+        }
+
         setContent {
-            QingJiTheme {
+            QingJiTheme(skin = selectedSkin) {
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
                 LaunchedEffect(Unit) {
-                    if (otaAutoPushEnabled && otaFeedUrl.isNotBlank()) {
-                        checkForOtaUpdate(otaFeedUrl, silent = true)
+                    // 每次打开软件自动检测专属固定高速源，发现新版本直接弹出升级提示
+                    if (otaAutoPushEnabled) {
+                        checkForOtaUpdate(silent = true)
                     }
                 }
 
@@ -139,13 +165,13 @@ class MainActivity : ComponentActivity() {
                 DisposableEffect(lifecycleOwner) {
                     val observer = LifecycleEventObserver { _, event ->
                         if (event == Lifecycle.Event.ON_RESUME) {
+                            loveStats = LoveStatsCalculator.calculate()
                             verifyPendingSettingIfAny()
-                            LockScreenWakeService.syncState(this@MainActivity)
                             lifecycleScope.launch {
                                 (application as TodoApplication).repository.syncExternalSurfaces()
                             }
                         } else if (event == Lifecycle.Event.ON_STOP) {
-                            // 退后台或即将锁屏时静默刷新一次锁屏待办清单，确保亮屏立即可见
+                            // 退后台或即将锁屏时静默刷新一次锁屏待办清单，确保 ColorOS 锁屏立即可见
                             lifecycleScope.launch {
                                 val repo = (application as TodoApplication).repository
                                 LockScreenTodoManager.refresh(this@MainActivity, repo.getAllSync(), forceRepush = false)
@@ -159,28 +185,68 @@ class MainActivity : ComponentActivity() {
                 MainScreen(
                     uiState = uiState,
                     healthStatus = healthStatus,
+                    loveStats = loveStats,
+                    splashMode = splashMode,
+                    splashEnabled = splashEnabled,
                     externalEditTodoId = externalEditTodoId,
                     onConsumedExternalEdit = { externalEditTodoId = null },
                     showStartupPermissionDialog = showStartupPermissionDialog,
                     showSettingsSheet = showSettingsSheet,
-                    showVivoManualConfirmDialog = showVivoManualConfirmDialog,
+                    showThemeSheet = showThemeSheet,
+                    showColorOsManualConfirmDialog = showColorOsManualConfirmDialog,
+                    showSpecialDayDialog = showSpecialDayDialog,
+                    showOtaUpdateDialog = showOtaUpdateDialog,
                     lastVerificationFeedback = lastVerificationFeedback,
                     otaUiState = otaUiState,
-                    otaFeedUrl = otaFeedUrl,
                     otaAutoPushEnabled = otaAutoPushEnabled,
-                    onDismissStartupDialog = { showStartupPermissionDialog = false },
+                    onSplashFinished = {
+                        if (splashMode == SplashLaunchMode.FIRST_TIME) {
+                            AppPreferences.setHasSeenFirstWelcome(this, true)
+                        }
+                        splashMode = SplashLaunchMode.NONE
+                        triggerPostSplashPrompts()
+                    },
+                    onSelectSkin = { skin ->
+                        selectedSkin = skin
+                        AppPreferences.setSelectedSkinId(this, skin.id)
+                        viewModel.refreshExternalSurfaces()
+                    },
+                    onToggleSplashEnabled = { enabled ->
+                        splashEnabled = enabled
+                        AppPreferences.setSplashEnabled(this, enabled)
+                    },
+                    onReplayFirstWelcome = {
+                        loveStats = LoveStatsCalculator.calculate()
+                        splashMode = SplashLaunchMode.FIRST_TIME
+                    },
+                    onToggleWidgetLoveBadge = { enabled ->
+                        AppPreferences.setWidgetLoveBadgeEnabled(this, enabled)
+                        healthStatus = ColorOsHelper.inspectStatus(this)
+                        viewModel.refreshExternalSurfaces()
+                    },
+                    onDismissStartupDialog = {
+                        showStartupPermissionDialog = false
+                        maybeShowSpecialDayPopup()
+                    },
+                    onDismissSpecialDayDialog = {
+                        showSpecialDayDialog = false
+                    },
+                    onDismissOtaUpdateDialog = {
+                        showOtaUpdateDialog = false
+                    },
                     onSetShowSettingsSheet = { showSettingsSheet = it },
-                    onConfirmVivoBackground = { confirmed ->
-                        AppPreferences.setVivoBackgroundConfirmed(this, confirmed)
-                        showVivoManualConfirmDialog = false
-                        healthStatus = OriginOsHelper.inspectStatus(this)
+                    onSetShowThemeSheet = { showThemeSheet = it },
+                    onConfirmColorOsBackground = { confirmed ->
+                        AppPreferences.setColorOsBackgroundConfirmed(this, confirmed)
+                        showColorOsManualConfirmDialog = false
+                        healthStatus = ColorOsHelper.inspectStatus(this)
                         lastVerificationFeedback = PermissionVerificationFeedback(
-                            setting = CheckableSetting.VIVO_AUTOSTART,
+                            setting = CheckableSetting.COLOROS_BACKGROUND,
                             succeeded = confirmed,
-                            message = "「vivo 后台高耗电 / 自启动」已确认完成"
+                            message = "「ColorOS 后台保活与自启动」已确认完成"
                         )
                     },
-                    onDismissVivoConfirmDialog = { showVivoManualConfirmDialog = false },
+                    onDismissColorOsConfirmDialog = { showColorOsManualConfirmDialog = false },
                     onLaunchSettingCheck = ::launchSettingWithVerification,
                     onSelectFilter = viewModel::selectFilter,
                     onSelectCategory = viewModel::selectCategory,
@@ -193,65 +259,36 @@ class MainActivity : ComponentActivity() {
                     onClearCompleted = viewModel::clearCompleted,
                     onToggleDynamicIsland = { enabled ->
                         AppPreferences.setDynamicIslandEnabled(this, enabled)
-                        healthStatus = OriginOsHelper.inspectStatus(this)
-                        if (enabled && !healthStatus.overlayPermissionGranted) {
+                        if (!enabled) {
+                            DynamicIslandOverlayService.dismiss(this)
+                        }
+                        healthStatus = ColorOsHelper.inspectStatus(this)
+                        lifecycleScope.launch {
+                            (application as TodoApplication).repository.rescheduleAllPendingReminders()
+                        }
+                        if (enabled && !healthStatus.overlayPermissionGranted && !healthStatus.accessibilityIslandGranted) {
                             launchSettingWithVerification(CheckableSetting.OVERLAY)
                         }
                     },
                     onToggleDynamicIslandPreAlert = { enabled ->
                         AppPreferences.setDynamicIslandPreAlertEnabled(this, enabled)
-                        healthStatus = OriginOsHelper.inspectStatus(this)
+                        healthStatus = ColorOsHelper.inspectStatus(this)
                         lifecycleScope.launch {
                             (application as TodoApplication).repository.rescheduleAllPendingReminders()
                         }
                     },
                     onAdjustIslandTopOffset = { offsetDp ->
                         AppPreferences.setIslandTopOffsetDp(this, offsetDp)
-                        healthStatus = OriginOsHelper.inspectStatus(this)
+                        healthStatus = ColorOsHelper.inspectStatus(this)
                         DynamicIslandOverlayService.showReminder(
                             context = this,
                             todoId = -1L,
-                            title = "灵动岛挖孔位置微调",
+                            title = "灵动岛位置微调",
                             note = "支持左右滑切待办、上滑关闭",
                             dueMillis = System.currentTimeMillis() + 9 * 60_000L,
                             isDemo = true,
                             isPreAlert = true
                         )
-                    },
-                    onToggleLockScreenTodo = { enabled ->
-                        AppPreferences.setLockScreenTodoEnabled(this, enabled)
-                        healthStatus = OriginOsHelper.inspectStatus(this)
-                        LockScreenWakeService.syncState(this)
-                        lifecycleScope.launch {
-                            val repo = (application as TodoApplication).repository
-                            if (enabled) {
-                                LockScreenTodoManager.refresh(this@MainActivity, repo.getAllSync(), forceRepush = true)
-                            } else {
-                                LockScreenTodoManager.cancel(this@MainActivity)
-                            }
-                        }
-                    },
-                    onTestLockScreenTodo = {
-                        LockScreenWakeService.syncState(this)
-                        lifecycleScope.launch {
-                            val repo = (application as TodoApplication).repository
-                            LockScreenTodoManager.refresh(this@MainActivity, repo.getAllSync(), forceRepush = true)
-                            startActivity(LockScreenWidgetActivity.createIntent(this@MainActivity, previewMode = true))
-                            Toast.makeText(
-                                this@MainActivity,
-                                "✓ 已同步锁屏小组件与锁屏通知；按电源键熄屏再亮屏即可自动显示（如未自动弹出请点「开启 vivo 锁屏权限」）",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
-                    },
-                    onOpenLockScreenChannelSettings = {
-                        OriginOsHelper.openLockScreenChannelSettings(this)
-                    },
-                    onChangeWidgetOpacity = { percent ->
-                        AppPreferences.setWidgetOpacityPercent(this, percent)
-                        healthStatus = OriginOsHelper.inspectStatus(this)
-                        viewModel.refreshExternalSurfaces()
-                        Toast.makeText(this, "桌面小组件透明度已切换为 $percent%", Toast.LENGTH_SHORT).show()
                     },
                     onPreviewDynamicIsland = { isPreAlertDemo ->
                         val dueTime = if (isPreAlertDemo) {
@@ -262,8 +299,8 @@ class MainActivity : ComponentActivity() {
                         val shown = DynamicIslandOverlayService.showReminder(
                             context = this,
                             todoId = -1L,
-                            title = if (isPreAlertDemo) "10分钟后产品评审会议" else "灵动岛到时提醒演示",
-                            note = "支持上滑快速收起/关闭，点击胶囊可展开操作",
+                            title = if (isPreAlertDemo) "10分钟后记得喝水休息" else "灵动岛到时提醒演示",
+                            note = "支持上滑收起/关闭，点击胶囊可展开操作",
                             dueMillis = dueTime,
                             isDemo = true,
                             isPreAlert = isPreAlertDemo
@@ -273,33 +310,57 @@ class MainActivity : ComponentActivity() {
                             launchSettingWithVerification(CheckableSetting.OVERLAY)
                         }
                     },
+                    onToggleLockScreenTodo = { enabled ->
+                        AppPreferences.setLockScreenTodoEnabled(this, enabled)
+                        healthStatus = ColorOsHelper.inspectStatus(this)
+                        lifecycleScope.launch {
+                            val repo = (application as TodoApplication).repository
+                            if (enabled) {
+                                LockScreenTodoManager.refresh(this@MainActivity, repo.getAllSync(), forceRepush = true)
+                            } else {
+                                LockScreenTodoManager.cancel(this@MainActivity)
+                            }
+                        }
+                    },
+                    onTestLockScreenTodo = {
+                        lifecycleScope.launch {
+                            val repo = (application as TodoApplication).repository
+                            LockScreenTodoManager.refresh(this@MainActivity, repo.getAllSync(), forceRepush = true)
+                            startActivity(LockScreenWidgetActivity.createIntent(this@MainActivity, previewMode = true))
+                            Toast.makeText(
+                                this@MainActivity,
+                                "✓ 已推送锁屏待办卡片；在 ColorOS「通知与状态栏」允许锁屏显示后即可亮屏直看",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    },
+                    onOpenLockScreenChannelSettings = {
+                        ColorOsHelper.openLockScreenChannelSettings(this)
+                    },
+                    onChangeWidgetOpacity = { percent ->
+                        AppPreferences.setWidgetOpacityPercent(this, percent)
+                        healthStatus = ColorOsHelper.inspectStatus(this)
+                        viewModel.refreshExternalSurfaces()
+                        Toast.makeText(this, "桌面小组件透明度已切换为 $percent%", Toast.LENGTH_SHORT).show()
+                    },
                     onExportBackup = {
                         val stamp = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)
-                        exportBackupLauncher.launch("轻记待办备份-$stamp.json")
+                        exportBackupLauncher.launch("轻记专属版备份-$stamp.json")
                     },
                     onImportBackup = {
                         importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                     },
-                    onSaveOtaFeedUrl = { url ->
-                        AppPreferences.setOtaFeedUrl(this, url)
-                        otaFeedUrl = url.trim()
-                    },
                     onToggleOtaAutoPush = { enabled ->
                         AppPreferences.setOtaAutoPushEnabled(this, enabled)
                         otaAutoPushEnabled = enabled
+                        if (enabled) {
+                            OtaCheckWorker.schedulePeriodicCheck(this)
+                        } else {
+                            OtaCheckWorker.cancelPeriodicCheck(this)
+                        }
                     },
-                    onCheckOtaNow = { url -> checkForOtaUpdate(url, silent = false) },
-                    onDownloadAndInstallOta = ::handleDownloadAndInstallOta,
-                    onTestOtaPush = {
-                        val demo = OtaReleaseInfo(
-                            versionCode = BuildConfig.VERSION_CODE + 1,
-                            versionName = "1.4.0-demo",
-                            releaseNotes = "这是一条 OTA 升级推送测试通知，点击通知将直接打开应用内升级卡片。",
-                            apkUrl = otaFeedUrl.ifBlank { "http://192.168.1.100:8088/轻记待办-v1.4.0.apk" }
-                        )
-                        OtaUpdateManager.pushUpdateNotification(this, demo, forcePush = true)
-                        Toast.makeText(this, "已发送 OTA 升级测试推送，请在通知栏查看", Toast.LENGTH_SHORT).show()
-                    }
+                    onCheckOtaNow = { checkForOtaUpdate(silent = false) },
+                    onDownloadAndInstallOta = ::handleDownloadAndInstallOta
                 )
             }
         }
@@ -308,6 +369,22 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleIncomingIntent(intent)
+    }
+
+    private fun triggerPostSplashPrompts() {
+        if (!healthStatus.coreReady) {
+            showStartupPermissionDialog = true
+        } else {
+            maybeShowSpecialDayPopup()
+        }
+    }
+
+    private fun maybeShowSpecialDayPopup() {
+        val lastShown = AppPreferences.getLastSpecialDayShownDate(this)
+        if (LoveStatsCalculator.shouldShowSpecialDayPopup(loveStats.specialOccasion, loveStats.today, lastShown)) {
+            AppPreferences.setLastSpecialDayShownDate(this, loveStats.today.toString())
+            showSpecialDayDialog = true
+        }
     }
 
     private fun handleIncomingIntent(intent: Intent?) {
@@ -337,7 +414,7 @@ class MainActivity : ComponentActivity() {
         }
 
         if (setting == CheckableSetting.PIN_WIDGET) {
-            val requested = OriginOsHelper.requestPinTodoWidget(this)
+            val requested = ColorOsHelper.requestPinTodoWidget(this)
             if (!requested) {
                 pendingSettingCheck = null
                 lastVerificationFeedback = PermissionVerificationFeedback(
@@ -351,24 +428,24 @@ class MainActivity : ComponentActivity() {
             return
         }
 
-        OriginOsHelper.openSetting(this, setting)
+        ColorOsHelper.openSetting(this, setting)
     }
 
     private fun verifyPendingSettingIfAny() {
-        val updated = OriginOsHelper.inspectStatus(this)
+        val updated = ColorOsHelper.inspectStatus(this)
         healthStatus = updated
 
         val pending = pendingSettingCheck ?: return
         pendingSettingCheck = null
 
-        val feedback = OriginOsHelper.verifySettingReturn(
+        val feedback = ColorOsHelper.verifySettingReturn(
             setting = pending,
             newStatus = updated,
             previousWidgetCount = widgetCountBeforePin
         )
 
         if (feedback.requiresManualConfirm) {
-            showVivoManualConfirmDialog = true
+            showColorOsManualConfirmDialog = true
             return
         }
 
@@ -392,11 +469,13 @@ class MainActivity : ComponentActivity() {
             }
             if (updated.coreReady && showStartupPermissionDialog) {
                 showStartupPermissionDialog = false
+                maybeShowSpecialDayPopup()
             }
         }
     }
 
-    private fun checkForOtaUpdate(url: String, silent: Boolean) {
+    private fun checkForOtaUpdate(silent: Boolean) {
+        val url = AppPreferences.DEFAULT_OTA_FEED_URL
         lifecycleScope.launch {
             if (!silent) otaUiState = OtaUiState.Checking
             val result = OtaUpdateManager.checkForUpdate(url)
@@ -404,6 +483,7 @@ class MainActivity : ComponentActivity() {
                 onSuccess = { release ->
                     if (release != null) {
                         otaUiState = OtaUiState.Available(release)
+                        showOtaUpdateDialog = true
                         if (otaAutoPushEnabled) {
                             OtaUpdateManager.pushUpdateNotification(this@MainActivity, release)
                         }
@@ -413,7 +493,7 @@ class MainActivity : ComponentActivity() {
                 },
                 onFailure = { err ->
                     if (!silent) {
-                        otaUiState = OtaUiState.Error(err.message ?: "检查更新失败，请确认网络或更新源地址")
+                        otaUiState = OtaUiState.Error(err.message ?: "检查更新失败，请确认网络连接")
                     }
                 }
             )

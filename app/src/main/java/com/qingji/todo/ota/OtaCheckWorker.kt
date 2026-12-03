@@ -13,6 +13,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * 定时后台检查 OTA 更新并在发现新版本时推送系统通知
+ * （女朋友专属版默认关闭自动检查，避免误接收 vivo 主线推送）
  */
 class OtaCheckWorker(
     appContext: Context,
@@ -37,9 +38,16 @@ class OtaCheckWorker(
     }
 
     companion object {
-        private const val UNIQUE_WORK_NAME = "qingji_ota_periodic_check"
+        private const val UNIQUE_WORK_NAME = "qingji_love_ota_periodic_check"
 
         fun schedulePeriodicCheck(context: Context) {
+            if (!AppPreferences.isOtaAutoPushEnabled(context) ||
+                AppPreferences.getOtaFeedUrl(context).isBlank()
+            ) {
+                cancelPeriodicCheck(context)
+                return
+            }
+
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()
@@ -53,6 +61,14 @@ class OtaCheckWorker(
                 ExistingPeriodicWorkPolicy.KEEP,
                 request
             )
+        }
+
+        fun cancelPeriodicCheck(context: Context) {
+            try {
+                WorkManager.getInstance(context.applicationContext)
+                    .cancelUniqueWork(UNIQUE_WORK_NAME)
+            } catch (_: Exception) {
+            }
         }
     }
 }

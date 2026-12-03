@@ -19,6 +19,7 @@ import com.qingji.todo.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class ReminderReceiver : BroadcastReceiver() {
 
@@ -42,13 +43,33 @@ class ReminderReceiver : BroadcastReceiver() {
                 val note = item?.note ?: fallbackNote
                 val dueMillis = item?.dueAtMillis ?: System.currentTimeMillis()
 
-                // 临期前 10 分钟：仅在解锁桌面时悄然弹出紧凑倒计时灵动胶囊，不响铃不打扰
+                // 可选：用户主动开启灵动岛与临期 10 分钟倒计时时，在解锁桌面静默弹出
                 if (isPreAlert) {
                     val km = appContext.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
                     if (!km.isKeyguardLocked &&
                         AppPreferences.isDynamicIslandEnabled(appContext) &&
                         AppPreferences.isDynamicIslandPreAlertEnabled(appContext)
                     ) {
+                        withContext(Dispatchers.Main) {
+                            DynamicIslandOverlayService.showReminder(
+                                context = appContext,
+                                todoId = todoId,
+                                title = title,
+                                note = note,
+                                dueMillis = dueMillis,
+                                isDemo = false,
+                                isPreAlert = true
+                            )
+                        }
+                    }
+                    return@launch
+                }
+
+                // 到期触发高优先级系统通知 +（若主动开启）灵动岛 + 同步刷新锁屏卡片与桌面小组件
+                showNotification(appContext, todoId, title, note)
+
+                if (AppPreferences.isDynamicIslandEnabled(appContext)) {
+                    withContext(Dispatchers.Main) {
                         DynamicIslandOverlayService.showReminder(
                             context = appContext,
                             todoId = todoId,
@@ -56,25 +77,9 @@ class ReminderReceiver : BroadcastReceiver() {
                             note = note,
                             dueMillis = dueMillis,
                             isDemo = false,
-                            isPreAlert = true
+                            isPreAlert = false
                         )
                     }
-                    return@launch
-                }
-
-                // 正式到期：弹出高优先级通知 + 展开式灵动岛 + 刷新桌面/锁屏
-                showNotification(appContext, todoId, title, note)
-
-                if (AppPreferences.isDynamicIslandEnabled(appContext)) {
-                    DynamicIslandOverlayService.showReminder(
-                        context = appContext,
-                        todoId = todoId,
-                        title = title,
-                        note = note,
-                        dueMillis = dueMillis,
-                        isDemo = false,
-                        isPreAlert = false
-                    )
                 }
 
                 app.repository.syncExternalSurfaces()

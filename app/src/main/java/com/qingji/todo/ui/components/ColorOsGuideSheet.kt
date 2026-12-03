@@ -19,17 +19,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AlarmOn
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.InstallMobile
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.LockClock
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Opacity
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -64,45 +67,47 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.todo.BuildConfig
+import com.qingji.todo.oppo.CheckableSetting
+import com.qingji.todo.oppo.ColorOsHealthStatus
+import com.qingji.todo.oppo.PermissionVerificationFeedback
 import com.qingji.todo.ota.OtaReleaseInfo
 import com.qingji.todo.ota.OtaUiState
-import com.qingji.todo.ui.theme.AppleBlue
-import com.qingji.todo.ui.theme.AppleBlueDark
 import com.qingji.todo.ui.theme.AppleGreen
 import com.qingji.todo.ui.theme.AppleGreenDark
 import com.qingji.todo.ui.theme.AppleOrange
 import com.qingji.todo.ui.theme.AppleOrangeDark
 import com.qingji.todo.ui.theme.AppleRed
 import com.qingji.todo.ui.theme.AppleRedDark
-import com.qingji.todo.vivo.CheckableSetting
-import com.qingji.todo.vivo.OriginOsHealthStatus
-import com.qingji.todo.vivo.PermissionVerificationFeedback
+import com.qingji.todo.ui.theme.LoveSkin
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun OriginOsGuideSheet(
-    status: OriginOsHealthStatus,
+fun ColorOsGuideSheet(
+    status: ColorOsHealthStatus,
+    currentSkin: LoveSkin,
+    splashEnabled: Boolean,
     lastFeedback: PermissionVerificationFeedback?,
     otaUiState: OtaUiState,
-    otaFeedUrl: String,
     otaAutoPushEnabled: Boolean,
     onDismiss: () -> Unit,
+    onOpenSkinPicker: () -> Unit,
+    onToggleSplashEnabled: (Boolean) -> Unit,
+    onReplayFirstWelcome: () -> Unit,
+    onToggleWidgetLoveBadge: (Boolean) -> Unit,
     onLaunchSettingCheck: (CheckableSetting) -> Unit,
     onToggleDynamicIsland: (Boolean) -> Unit,
     onToggleDynamicIslandPreAlert: (Boolean) -> Unit,
     onAdjustIslandTopOffset: (Int) -> Unit,
+    onPreviewDynamicIsland: (Boolean) -> Unit,
     onToggleLockScreenTodo: (Boolean) -> Unit,
     onTestLockScreenTodo: () -> Unit,
     onOpenLockScreenChannelSettings: () -> Unit,
     onChangeWidgetOpacity: (Int) -> Unit,
-    onPreviewDynamicIsland: (Boolean) -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
-    onSaveOtaFeedUrl: (String) -> Unit,
     onToggleOtaAutoPush: (Boolean) -> Unit,
-    onCheckOtaNow: (String) -> Unit,
-    onDownloadAndInstallOta: (OtaReleaseInfo) -> Unit,
-    onTestOtaPush: () -> Unit
+    onCheckOtaNow: () -> Unit,
+    onDownloadAndInstallOta: (OtaReleaseInfo) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -112,63 +117,73 @@ fun OriginOsGuideSheet(
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.background
     ) {
-        OriginOsGuideContent(
+        ColorOsGuideContent(
             status = status,
+            currentSkin = currentSkin,
+            splashEnabled = splashEnabled,
             lastFeedback = lastFeedback,
             otaUiState = otaUiState,
-            otaFeedUrl = otaFeedUrl,
             otaAutoPushEnabled = otaAutoPushEnabled,
+            onOpenSkinPicker = {
+                onDismiss()
+                onOpenSkinPicker()
+            },
+            onToggleSplashEnabled = onToggleSplashEnabled,
+            onReplayFirstWelcome = {
+                onDismiss()
+                onReplayFirstWelcome()
+            },
+            onToggleWidgetLoveBadge = onToggleWidgetLoveBadge,
             onLaunchSettingCheck = onLaunchSettingCheck,
             onToggleDynamicIsland = onToggleDynamicIsland,
             onToggleDynamicIslandPreAlert = onToggleDynamicIslandPreAlert,
             onAdjustIslandTopOffset = onAdjustIslandTopOffset,
+            onPreviewDynamicIsland = onPreviewDynamicIsland,
             onToggleLockScreenTodo = onToggleLockScreenTodo,
             onTestLockScreenTodo = onTestLockScreenTodo,
             onOpenLockScreenChannelSettings = onOpenLockScreenChannelSettings,
             onChangeWidgetOpacity = onChangeWidgetOpacity,
-            onPreviewDynamicIsland = onPreviewDynamicIsland,
             onExportBackup = onExportBackup,
             onImportBackup = onImportBackup,
-            onSaveOtaFeedUrl = onSaveOtaFeedUrl,
             onToggleOtaAutoPush = onToggleOtaAutoPush,
             onCheckOtaNow = onCheckOtaNow,
-            onDownloadAndInstallOta = onDownloadAndInstallOta,
-            onTestOtaPush = onTestOtaPush
+            onDownloadAndInstallOta = onDownloadAndInstallOta
         )
     }
 }
 
 @Composable
-fun OriginOsGuideContent(
-    status: OriginOsHealthStatus,
+fun ColorOsGuideContent(
+    status: ColorOsHealthStatus,
+    currentSkin: LoveSkin,
+    splashEnabled: Boolean,
     lastFeedback: PermissionVerificationFeedback?,
     otaUiState: OtaUiState,
-    otaFeedUrl: String,
     otaAutoPushEnabled: Boolean,
+    onOpenSkinPicker: () -> Unit,
+    onToggleSplashEnabled: (Boolean) -> Unit,
+    onReplayFirstWelcome: () -> Unit,
+    onToggleWidgetLoveBadge: (Boolean) -> Unit,
     onLaunchSettingCheck: (CheckableSetting) -> Unit,
     onToggleDynamicIsland: (Boolean) -> Unit,
     onToggleDynamicIslandPreAlert: (Boolean) -> Unit,
     onAdjustIslandTopOffset: (Int) -> Unit,
+    onPreviewDynamicIsland: (Boolean) -> Unit,
     onToggleLockScreenTodo: (Boolean) -> Unit,
     onTestLockScreenTodo: () -> Unit,
     onOpenLockScreenChannelSettings: () -> Unit,
     onChangeWidgetOpacity: (Int) -> Unit,
-    onPreviewDynamicIsland: (Boolean) -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
-    onSaveOtaFeedUrl: (String) -> Unit,
     onToggleOtaAutoPush: (Boolean) -> Unit,
-    onCheckOtaNow: (String) -> Unit,
-    onDownloadAndInstallOta: (OtaReleaseInfo) -> Unit,
-    onTestOtaPush: () -> Unit
+    onCheckOtaNow: () -> Unit,
+    onDownloadAndInstallOta: (OtaReleaseInfo) -> Unit
 ) {
     val dark = isSystemInDarkTheme()
-    val blue = if (dark) AppleBlueDark else AppleBlue
+    val primary = MaterialTheme.colorScheme.primary
     val green = if (dark) AppleGreenDark else AppleGreen
     val orange = if (dark) AppleOrangeDark else AppleOrange
     val red = if (dark) AppleRedDark else AppleRed
-
-    var urlDraft by remember(otaFeedUrl) { mutableStateOf(otaFeedUrl) }
 
     Column(
         modifier = Modifier
@@ -179,16 +194,16 @@ fun OriginOsGuideContent(
             .padding(bottom = 26.dp)
     ) {
         Text(
-            text = "灵动岛 · 小组件与备份设置",
-            fontSize = 22.sp,
+            text = "专属外观 · 锁屏与提醒设置",
+            fontSize = 21.sp,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.padding(horizontal = 4.dp)
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = "每点击一项权限并返回后将自动回检状态；下拉系统控制中心可添加「轻记快记」磁贴。",
-            fontSize = 13.sp,
+            text = "专为 OPPO ColorOS 精简适配，无需悬浮窗权限；下拉控制中心可添加「轻记快记」磁贴。",
+            fontSize = 12.5.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 4.dp)
         )
@@ -232,8 +247,60 @@ fun OriginOsGuideContent(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // 分组 1：灵动岛、锁屏与小组件外观
-        SectionCaption("灵动岛 · 锁屏与桌面小组件")
+        // 分组 1：专属主题与开屏欢迎页
+        SectionCaption("专属皮肤与开屏小惊喜")
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                PermissionRow(
+                    icon = Icons.Rounded.Palette,
+                    iconBg = primary,
+                    title = "主题皮肤切换",
+                    subtitle = "当前：${currentSkin.displayName}（支持 5 套低饱和皮肤即时换肤）",
+                    statusText = "去换肤",
+                    statusColor = primary,
+                    onClick = onOpenSkinPicker
+                )
+                InsetDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SettingsIconBadge(Icons.Rounded.AutoAwesome, MaterialTheme.colorScheme.secondary)
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("启动欢迎页", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            "开启时展示 1.3 秒轻盈开屏（点屏幕可秒跳过），关闭则秒进首页",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Switch(checked = splashEnabled, onCheckedChange = onToggleSplashEnabled)
+                }
+                InsetDivider()
+                PermissionRow(
+                    icon = Icons.Rounded.Replay,
+                    iconBg = Color(0xFFD4889E),
+                    title = "重温初次见面欢迎页",
+                    subtitle = "随时再看一遍第一次打开时的专属开屏寄语",
+                    statusText = "重温",
+                    statusColor = primary,
+                    onClick = onReplayFirstWelcome
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        // 分组 2：灵动岛到时提醒（可选 · 默认关闭）
+        SectionCaption("灵动岛到时提醒（可选 · 默认关闭）")
         Surface(
             shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surface,
@@ -246,12 +313,12 @@ fun OriginOsGuideContent(
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    SettingsIconBadge(Icons.Rounded.PictureInPictureAlt, Color(0xFF1C1C1E))
+                    SettingsIconBadge(Icons.Rounded.PictureInPictureAlt, Color(0xFF2C2C2E))
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("桌面灵动岛到时提示", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        Text("开启桌面灵动岛", fontSize = 15.sp, fontWeight = FontWeight.Medium)
                         Text(
-                            "到点顶部弹出灵动胶囊，支持上滑收起/关闭",
+                            "关闭时不占用悬浮窗权限；开启后到点顶部弹出灵动胶囊",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -260,111 +327,145 @@ fun OriginOsGuideContent(
                     Switch(checked = status.dynamicIslandEnabled, onCheckedChange = onToggleDynamicIsland)
                 }
 
-                InsetDivider()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    SettingsIconBadge(Icons.Rounded.Timer, blue)
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("到期前 10 分钟灵动倒计时", fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                        Text(
-                            "解锁状态悄然弹出紧凑倒计时胶囊，不打扰当前操作",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Switch(
-                        checked = status.dynamicIslandPreAlertEnabled,
-                        onCheckedChange = onToggleDynamicIslandPreAlert
-                    )
-                }
-
-                InsetDivider()
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(start = 42.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.clickable { onPreviewDynamicIsland(false) },
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Rounded.PlayArrow, null, tint = blue, modifier = Modifier.size(16.dp))
-                            Text("演示到期岛", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = blue)
-                        }
-                        Row(
-                            modifier = Modifier.clickable { onPreviewDynamicIsland(true) },
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Rounded.Timer, null, tint = blue, modifier = Modifier.size(15.dp))
-                            Spacer(modifier = Modifier.width(3.dp))
-                            Text("演示倒计时岛", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = blue)
-                        }
-                    }
-
-                    // 挖孔垂直位置微调（已默认自动读取系统 DisplayCutout 对齐）
+                if (status.dynamicIslandEnabled) {
+                    InsetDivider()
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 42.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "悬浮高度微调：${if (status.islandTopOffsetDp == 0) "状态栏下方" else "${status.islandTopOffsetDp}dp"}",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        SettingsIconBadge(Icons.Rounded.Timer, primary)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("到期前 10 分钟灵动倒计时", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            Text(
+                                "解锁状态下悄然弹出紧凑倒计时胶囊，不打扰当前操作",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Switch(
+                            checked = status.dynamicIslandPreAlertEnabled,
+                            onCheckedChange = onToggleDynamicIslandPreAlert
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Surface(
-                                onClick = { onAdjustIslandTopOffset(status.islandTopOffsetDp - 2) },
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.background
+                    }
+
+                    InsetDivider()
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(start = 42.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.clickable { onPreviewDynamicIsland(false) },
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("上移", modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), fontSize = 11.sp, color = blue)
+                                Icon(Icons.Rounded.PlayArrow, null, tint = primary, modifier = Modifier.size(16.dp))
+                                Text("演示到期岛", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = primary)
                             }
-                            Surface(
-                                onClick = { onAdjustIslandTopOffset(0) },
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.background
+                            Row(
+                                modifier = Modifier.clickable { onPreviewDynamicIsland(true) },
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("自动", modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Icon(Icons.Rounded.Timer, null, tint = primary, modifier = Modifier.size(15.dp))
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text("演示倒计时岛", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = primary)
                             }
-                            Surface(
-                                onClick = { onAdjustIslandTopOffset(status.islandTopOffsetDp + 2) },
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.background
-                            ) {
-                                Text("下移", modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), fontSize = 11.sp, color = blue)
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 42.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "悬浮高度微调：${if (status.islandTopOffsetDp == 0) "自动对齐" else "${status.islandTopOffsetDp}dp"}",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Surface(
+                                    onClick = { onAdjustIslandTopOffset(status.islandTopOffsetDp - 2) },
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.background
+                                ) {
+                                    Text("上移", modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), fontSize = 11.sp, color = primary)
+                                }
+                                Surface(
+                                    onClick = { onAdjustIslandTopOffset(0) },
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.background
+                                ) {
+                                    Text("自动", modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Surface(
+                                    onClick = { onAdjustIslandTopOffset(status.islandTopOffsetDp + 2) },
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.background
+                                ) {
+                                    Text("下移", modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), fontSize = 11.sp, color = primary)
+                                }
                             }
                         }
                     }
-                }
 
-                InsetDivider()
+                    InsetDivider()
+                    PermissionRow(
+                        icon = Icons.Rounded.PictureInPictureAlt,
+                        iconBg = Color(0xFF48484A),
+                        title = "悬浮窗权限",
+                        subtitle = "开启灵动岛必需，允许在屏幕顶部显示胶囊",
+                        statusText = if (status.overlayPermissionGranted) "已验证" else "去开启",
+                        statusColor = if (status.overlayPermissionGranted) green else orange,
+                        onClick = { onLaunchSettingCheck(CheckableSetting.OVERLAY) }
+                    )
+
+                    InsetDivider()
+                    PermissionRow(
+                        icon = Icons.Rounded.AutoAwesome,
+                        iconBg = MaterialTheme.colorScheme.secondary,
+                        title = "无障碍挖孔置顶（进阶可选）",
+                        subtitle = "开启后灵动岛可绘制在状态栏之上包裹前置镜头",
+                        statusText = if (status.accessibilityIslandGranted) "已开启" else "可选开启",
+                        statusColor = if (status.accessibilityIslandGranted) green else primary,
+                        onClick = { onLaunchSettingCheck(CheckableSetting.ACCESSIBILITY_ISLAND) }
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        // 分组 3：锁屏待办与桌面小组件
+        SectionCaption("锁屏待办与桌面小组件")
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    SettingsIconBadge(Icons.Rounded.LockClock, Color(0xFF007AFF))
+                    SettingsIconBadge(Icons.Rounded.LockClock, primary)
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("锁屏待办小组件（双引擎）", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        Text("锁屏待办清单卡片", fontSize = 15.sp, fontWeight = FontWeight.Medium)
                         Text(
-                            "按电源键亮屏直接在壁纸上展示苹果风小组件，并同步锁屏通知卡片",
+                            "在 ColorOS 锁屏直接展示待办清单，支持点圆圈勾选与一键快记",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -377,18 +478,18 @@ fun OriginOsGuideContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = 56.dp, end = 14.dp, bottom = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "预览锁屏小组件",
+                        text = "同步并预览卡片",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = blue,
+                        color = primary,
                         modifier = Modifier.clickable(onClick = onTestLockScreenTodo)
                     )
                     Text(
-                        text = "开启 vivo 锁屏显示权限",
+                        text = "锁屏通知显示设置",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         color = orange,
@@ -397,14 +498,36 @@ fun OriginOsGuideContent(
                 }
 
                 InsetDivider()
-                // 小组件透明度（毛玻璃壁纸适配）
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SettingsIconBadge(Icons.Rounded.Favorite, Color(0xFFE07C94))
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("小组件显示恋爱天数", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            "在桌面小组件标题栏低调展示「在一起第 XXXX 天 ♥」",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Switch(checked = status.widgetLoveBadgeEnabled, onCheckedChange = onToggleWidgetLoveBadge)
+                }
+
+                InsetDivider()
+
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 14.dp, vertical = 12.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        SettingsIconBadge(Icons.Rounded.Opacity, Color(0xFF5856D6))
+                        SettingsIconBadge(Icons.Rounded.Opacity, Color(0xFF7B73C7))
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             Text("桌面小组件背景透明度", fontSize = 15.sp, fontWeight = FontWeight.Medium)
@@ -431,17 +554,18 @@ fun OriginOsGuideContent(
                 }
 
                 InsetDivider()
+
                 PermissionRow(
                     icon = Icons.Rounded.Widgets,
-                    iconBg = Color(0xFF5856D6),
+                    iconBg = Color(0xFF6B8CC7),
                     title = if (status.widgetPinnedCount > 0) {
                         "桌面已添加 ${status.widgetPinnedCount} 个待办卡片"
                     } else {
-                        "添加桌面 / 锁屏小组件"
+                        "添加桌面待办小组件"
                     },
-                    subtitle = "点圆圈勾选、点文字进编辑，4×4 支持分组切换",
+                    subtitle = "也可在 OPPO 桌面双指捏合 → 卡片/插件 中添加，支持 4×2 / 4×4",
                     statusText = if (status.widgetPinnedCount > 0) "已添加" else "去添加",
-                    statusColor = if (status.widgetPinnedCount > 0) green else blue,
+                    statusColor = if (status.widgetPinnedCount > 0) green else primary,
                     onClick = { onLaunchSettingCheck(CheckableSetting.PIN_WIDGET) }
                 )
             }
@@ -449,7 +573,59 @@ fun OriginOsGuideContent(
 
         Spacer(modifier = Modifier.height(18.dp))
 
-        // 分组 2：本地数据一键备份与恢复
+        // 分组 3：OPPO ColorOS 准时提醒体检
+        SectionCaption("OPPO ColorOS 准时提醒体检")
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                PermissionRow(
+                    icon = Icons.Rounded.NotificationsActive,
+                    iconBg = red,
+                    title = "通知与锁屏显示权限",
+                    subtitle = "路径：通知与状态栏 → 锁屏通知显示（到期提醒与锁屏卡片必需）",
+                    statusText = if (status.notificationsGranted) "已验证" else "去开启",
+                    statusColor = if (status.notificationsGranted) green else orange,
+                    onClick = { onLaunchSettingCheck(CheckableSetting.NOTIFICATIONS) }
+                )
+                InsetDivider()
+                PermissionRow(
+                    icon = Icons.Rounded.AlarmOn,
+                    iconBg = orange,
+                    title = "精准闹钟提醒",
+                    subtitle = "到点准时响铃提醒，不因省电策略延迟",
+                    statusText = if (status.exactAlarmsGranted) "已验证" else "去授权",
+                    statusColor = if (status.exactAlarmsGranted) green else orange,
+                    onClick = { onLaunchSettingCheck(CheckableSetting.EXACT_ALARM) }
+                )
+                InsetDivider()
+                PermissionRow(
+                    icon = Icons.Rounded.BatteryChargingFull,
+                    iconBg = green,
+                    title = "电池优化白名单",
+                    subtitle = "防止待机或夜间熄屏时提醒闹钟被系统冻结",
+                    statusText = if (status.ignoringBatteryOptimizations) "已验证" else "去放行",
+                    statusColor = if (status.ignoringBatteryOptimizations) green else orange,
+                    onClick = { onLaunchSettingCheck(CheckableSetting.BATTERY_OPTIMIZATION) }
+                )
+                InsetDivider()
+                PermissionRow(
+                    icon = Icons.Rounded.Security,
+                    iconBg = primary,
+                    title = "ColorOS 耗电管理 / 自启动",
+                    subtitle = "路径：应用管理 → 耗电管理 → 允许完全后台行为 / 允许自启动",
+                    statusText = if (status.colorOsBackgroundConfirmed) "已确认" else "去设置",
+                    statusColor = if (status.colorOsBackgroundConfirmed) green else primary,
+                    onClick = { onLaunchSettingCheck(CheckableSetting.COLOROS_BACKGROUND) }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        // 分组 4：本地数据备份
         SectionCaption("本地数据安全备份（换机无忧）")
         Surface(
             shape = RoundedCornerShape(18.dp),
@@ -461,9 +637,9 @@ fun OriginOsGuideContent(
                     icon = Icons.Rounded.Backup,
                     iconBg = green,
                     title = "导出 JSON 本地备份",
-                    subtitle = "完整保存全部待办、分组、重复周期与子任务步骤",
+                    subtitle = "完整保存全部待办、分组、重复周期与子步骤",
                     statusText = "导出",
-                    statusColor = blue,
+                    statusColor = primary,
                     onClick = onExportBackup
                 )
                 InsetDivider()
@@ -473,7 +649,7 @@ fun OriginOsGuideContent(
                     title = "从 JSON 备份恢复",
                     subtitle = "智能去重合并导入，并自动重建未到期提醒闹钟",
                     statusText = "恢复",
-                    statusColor = blue,
+                    statusColor = primary,
                     onClick = onImportBackup
                 )
             }
@@ -481,80 +657,8 @@ fun OriginOsGuideContent(
 
         Spacer(modifier = Modifier.height(18.dp))
 
-        // 分组 3：vivo 权限体检（返回自动验证）
-        SectionCaption("vivo 准时提醒权限体检（返回自动验证）")
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surface,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                PermissionRow(
-                    icon = Icons.Rounded.PictureInPictureAlt,
-                    iconBg = Color(0xFF1C1C1E),
-                    title = "悬浮窗权限（灵动岛必需）",
-                    subtitle = "允许到时在屏幕顶部展示苹果风灵动胶囊",
-                    statusText = if (status.overlayPermissionGranted) "已验证" else "去开启",
-                    statusColor = if (status.overlayPermissionGranted) green else orange,
-                    onClick = { onLaunchSettingCheck(CheckableSetting.OVERLAY) }
-                )
-                InsetDivider()
-                PermissionRow(
-                    icon = Icons.Rounded.NotificationsActive,
-                    iconBg = red,
-                    title = "通知显示权限",
-                    subtitle = "锁屏待办清单、到期提醒与 OTA 推送必需",
-                    statusText = if (status.notificationsGranted) "已验证" else "去开启",
-                    statusColor = if (status.notificationsGranted) green else orange,
-                    onClick = { onLaunchSettingCheck(CheckableSetting.NOTIFICATIONS) }
-                )
-                InsetDivider()
-                PermissionRow(
-                    icon = Icons.Rounded.AlarmOn,
-                    iconBg = orange,
-                    title = "精准闹钟提醒",
-                    subtitle = "到点准时唤醒，不因系统省电延迟",
-                    statusText = if (status.exactAlarmsGranted) "已验证" else "去授权",
-                    statusColor = if (status.exactAlarmsGranted) green else orange,
-                    onClick = { onLaunchSettingCheck(CheckableSetting.EXACT_ALARM) }
-                )
-                InsetDivider()
-                PermissionRow(
-                    icon = Icons.Rounded.BatteryChargingFull,
-                    iconBg = green,
-                    title = "忽略电池优化",
-                    subtitle = "防止熄屏后灵动岛与闹钟被 OriginOS 休眠",
-                    statusText = if (status.ignoringBatteryOptimizations) "已验证" else "去放行",
-                    statusColor = if (status.ignoringBatteryOptimizations) green else orange,
-                    onClick = { onLaunchSettingCheck(CheckableSetting.BATTERY_OPTIMIZATION) }
-                )
-                InsetDivider()
-                PermissionRow(
-                    icon = Icons.Rounded.InstallMobile,
-                    iconBg = Color(0xFF32ADE6),
-                    title = "应用内安装权限（OTA 必需）",
-                    subtitle = "下载新版 APK 后自动拉起系统安装界面",
-                    statusText = if (status.installPackagesGranted) "已验证" else "去授权",
-                    statusColor = if (status.installPackagesGranted) green else orange,
-                    onClick = { onLaunchSettingCheck(CheckableSetting.INSTALL_PACKAGES) }
-                )
-                InsetDivider()
-                PermissionRow(
-                    icon = Icons.Rounded.Security,
-                    iconBg = blue,
-                    title = "vivo 后台高耗电 / 自启动",
-                    subtitle = "设置完毕返回后将弹窗向您确认结果",
-                    statusText = if (status.vivoBackgroundConfirmed) "已确认" else "去设置",
-                    statusColor = if (status.vivoBackgroundConfirmed) green else blue,
-                    onClick = { onLaunchSettingCheck(CheckableSetting.VIVO_AUTOSTART) }
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(18.dp))
-
-        // 分组 4：OTA 在线升级与推送
-        SectionCaption("OTA 在线升级与推送 · 当前 v${BuildConfig.VERSION_NAME}")
+        // 分组 6：专属版固定高速自动更新（无需填写更新地址）
+        SectionCaption("专属高速更新 · 当前 v${BuildConfig.VERSION_NAME}")
         Surface(
             shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surface,
@@ -569,30 +673,19 @@ fun OriginOsGuideContent(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    SettingsIconBadge(Icons.Rounded.SystemUpdate, blue)
+                    SettingsIconBadge(Icons.Rounded.SystemUpdate, primary)
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("新版本 OTA 自动推送", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        Text("启动自动检查更新（内置专属源）", fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
                         Text(
-                            "每 12 小时静默检查，发现新版立即推送通知",
-                            fontSize = 12.sp,
+                            "每次打开自动高速检测新版本，无需手动填写地址，绝不与主线混用",
+                            fontSize = 11.5.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                    Spacer(modifier = Modifier.width(8.dp))
                     Switch(checked = otaAutoPushEnabled, onCheckedChange = onToggleOtaAutoPush)
                 }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                OutlinedTextField(
-                    value = urlDraft,
-                    onValueChange = { urlDraft = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text("GitHub 仓库 / Releases 地址") },
-                    placeholder = { Text("https://github.com/你的用户名/仓库名") },
-                    shape = RoundedCornerShape(12.dp)
-                )
 
                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -605,37 +698,34 @@ fun OriginOsGuideContent(
                                 .clip(RoundedCornerShape(2.dp))
                         )
                         Spacer(modifier = Modifier.height(6.dp))
-                        Text("正在连接更新源检查新版本…", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("正在高速检查新版本…", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-
                     is OtaUiState.UpToDate -> {
-                        Text("✓ 当前已是最新版本（v${otaUiState.currentVersion}）", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = green)
+                        Text("✓ 当前已是最新版本（v${otaUiState.currentVersion}）", fontSize = 13.sp, color = green)
                     }
-
                     is OtaUiState.Available -> {
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = blue.copy(alpha = 0.10f),
+                            shape = RoundedCornerShape(12.dp),
+                            color = primary.copy(alpha = 0.10f),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(12.dp)) {
-                                Text("发现新版本 v${otaUiState.info.versionName}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = blue)
+                                Text("发现专属版新版本 v${otaUiState.info.versionName}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = primary)
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(otaUiState.info.releaseNotes, fontSize = 12.sp)
-                                Spacer(modifier = Modifier.height(10.dp))
+                                Spacer(modifier = Modifier.height(8.dp))
                                 Button(
                                     onClick = { onDownloadAndInstallOta(otaUiState.info) },
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Icon(Icons.Rounded.CloudDownload, null, modifier = Modifier.size(17.dp))
+                                    Icon(Icons.Rounded.CloudDownload, null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("立即下载并升级")
+                                    Text("立即高速更新")
                                 }
                             }
                         }
                     }
-
                     is OtaUiState.Downloading -> {
                         LinearProgressIndicator(
                             progress = { otaUiState.progress },
@@ -646,50 +736,31 @@ fun OriginOsGuideContent(
                             strokeCap = StrokeCap.Round
                         )
                         Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            "正在下载 v${otaUiState.info.versionName}… ${(otaUiState.progress * 100).toInt()}%",
-                            fontSize = 12.sp,
-                            color = blue,
-                            fontWeight = FontWeight.Medium
-                        )
+                        Text("正在高速下载… ${(otaUiState.progress * 100).toInt()}%", fontSize = 12.sp, color = primary)
                     }
-
                     is OtaUiState.ReadyToInstall -> {
                         Button(
                             onClick = { onDownloadAndInstallOta(otaUiState.info) },
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("安装包校验通过，立即安装 v${otaUiState.info.versionName}")
+                            Text("下载完成，立即安装 v${otaUiState.info.versionName}")
                         }
                     }
-
                     is OtaUiState.Error -> {
                         Text(otaUiState.message, fontSize = 12.sp, color = red)
                     }
-
                     OtaUiState.Idle -> Unit
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Button(
+                    onClick = onCheckOtaNow,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Button(
-                        onClick = {
-                            onSaveOtaFeedUrl(urlDraft)
-                            onCheckOtaNow(urlDraft)
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("保存并检查更新", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                    TextButton(onClick = onTestOtaPush) {
-                        Text("测试推送", fontSize = 13.sp, color = blue)
-                    }
+                    Text("立即检查更新", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

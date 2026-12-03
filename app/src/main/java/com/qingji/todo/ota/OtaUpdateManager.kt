@@ -58,9 +58,10 @@ object OtaUpdateManager {
     private const val OTA_NOTIF_ID = 9050
 
     private val jsDelivrMirrors = listOf(
-        "cdn.jsdelivr.net",
         "fastly.jsdelivr.net",
-        "testingcf.jsdelivr.net"
+        "cdn.jsdelivr.net",
+        "testingcf.jsdelivr.net",
+        "gcore.jsdelivr.net"
     )
 
     fun ensureChannel(context: Context) {
@@ -78,39 +79,75 @@ object OtaUpdateManager {
     }
 
     /**
-     * 检查 OTA 升级：自动对 jsDelivr 国内多节点及 GitHub API 进行故障转移，无需梯子直连
+     * 检查 OTA 升级（多源实时择优引擎）：
+     * 1. 优先直连 GitHub Pages（?t=时间戳，零边缘缓存延迟，发布 15 秒内即生效）；
+     * 2. 自动串联 jsDelivr 实时标签 API（data.jsdelivr.com）与多 CDN 节点容灾；
+     * 3. 遇到旧缓存节点不提前结束，自动取所有可达源中的最高版本，彻底告别手动换链。
      */
     suspend fun checkForUpdate(feedUrl: String): Result<OtaReleaseInfo?> = withContext(Dispatchers.IO) {
-        val candidates = buildCandidateFeedUrls(feedUrl)
+        val ownerRepo = extractGithubOwnerRepo(feedUrl)
+        val pagesUrl = ownerRepo?.let { (owner, repo) ->
+            "https://$owner.github.io/$repo/version.json?t=${System.currentTimeMillis()}"
+        }
+        val dynamicUrls = resolveRealtimeTagFeedUrls(feedUrl)
+        val candidates = buildList {
+            if (pagesUrl != null) add(pagesUrl)
+            addAll(dynamicUrls)
+            addAll(buildCandidateFeedUrls(feedUrl))
+        }.distinct()
         if (candidates.isEmpty()) {
             return@withContext Result.failure(IllegalArgumentException("请先填写 OTA 更新源地址"))
         }
 
         var lastError: Exception? = null
+        var anySucceeded = false
+        var bestUpdate: OtaReleaseInfo? = null
+
         for (candidate in candidates) {
             var conn: HttpURLConnection? = null
             try {
-                conn = openWithRedirects(candidate, accept = "application/vnd.github+json, application/json", connectTimeoutMs = 8_000)
+                conn = openWithRedirects(candidate, accept = "application/vnd.github+json, application/json", connectTimeoutMs = 6_000)
                 val code = conn.responseCode
                 if (code !in 200..299) {
                     lastError = IllegalStateException("节点返回 HTTP $code")
                     continue
                 }
                 val raw = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    .trimStart('\uFEFF')
+                    .trim()
                 val json = JSONObject(raw)
                 val parsed = parseManifest(json)
                 if (parsed == null) {
                     lastError = IllegalStateException("更新清单缺少安装包地址")
                     continue
                 }
+                anySucceeded = true
 
-                val hasUpdate = if (parsed.isFromGitHub) {
+                val isNewerThanLocal = if (parsed.isFromGitHub) {
                     compareSemver(parsed.versionName, BuildConfig.VERSION_NAME) > 0
                 } else {
                     parsed.versionCode > BuildConfig.VERSION_CODE ||
                         compareSemver(parsed.versionName, BuildConfig.VERSION_NAME) > 0
                 }
-                return@withContext Result.success(if (hasUpdate) parsed else null)
+
+                if (isNewerThanLocal) {
+                    val prev = bestUpdate
+                    if (prev == null ||
+                        parsed.versionCode > prev.versionCode ||
+                        compareSemver(parsed.versionName, prev.versionName) > 0
+                    ) {
+                        bestUpdate = parsed
+                    }
+                    // 来自零缓存 GitHub Pages 或不可变标签的新版可直接返回，秒速弹窗
+                    if (candidate.contains(".github.io/", ignoreCase = true) ||
+                        candidate.contains("@ota-v", ignoreCase = true)
+                    ) {
+                        return@withContext Result.success(bestUpdate)
+                    }
+                } else if (candidate.contains(".github.io/", ignoreCase = true)) {
+                    // GitHub Pages 是实时权威源，若它已确认已是最新版，直接结束无需再等慢节点
+                    return@withContext Result.success(null)
+                }
             } catch (e: Exception) {
                 lastError = e
             } finally {
@@ -118,7 +155,67 @@ object OtaUpdateManager {
             }
         }
 
-        Result.failure(lastError ?: IllegalStateException("无法连接更新服务器，请检查网络连接"))
+        if (bestUpdate != null) {
+            Result.success(bestUpdate)
+        } else if (anySucceeded) {
+            Result.success(null)
+        } else {
+            Result.failure(lastError ?: IllegalStateException("无法连接更新服务器，请检查网络连接"))
+        }
+    }
+
+    internal fun extractGithubOwnerRepo(raw: String): Pair<String, String>? {
+        val trimmed = raw.trim().trimEnd('/')
+        val pages = Regex("^https?://([^./]+)\\.github\\.io/([^/?#]+)(?:/.*)?$").find(trimmed)
+        if (pages != null) {
+            return pages.groupValues[1] to pages.groupValues[2]
+        }
+        val jsdGh = Regex("^https?://[^/]*jsdelivr\\.net/gh/([^/]+)/([^/@]+)(?:@[^/]*)?/.*$").find(trimmed)
+        if (jsdGh != null) {
+            return jsdGh.groupValues[1] to jsdGh.groupValues[2]
+        }
+        val ghRepo = Regex("^https?://github\\.com/([^/]+)/([^/]+)(?:/.*)?$").find(trimmed)
+        if (ghRepo != null) {
+            return ghRepo.groupValues[1] to ghRepo.groupValues[2].removeSuffix(".git")
+        }
+        return null
+    }
+
+    internal fun pickLatestOtaTag(versions: List<String>): String? {
+        return versions
+            .filter { it.startsWith("ota-v", ignoreCase = true) }
+            .maxWithOrNull { a, b ->
+                compareSemver(a.removePrefix("ota-"), b.removePrefix("ota-"))
+            }
+    }
+
+    private fun resolveRealtimeTagFeedUrls(feedUrl: String): List<String> {
+        val (owner, repo) = extractGithubOwnerRepo(feedUrl) ?: return emptyList()
+        var conn: HttpURLConnection? = null
+        return try {
+            val apiUrl = "https://data.jsdelivr.com/v1/package/gh/$owner/$repo"
+            conn = openWithRedirects(apiUrl, accept = "application/json", connectTimeoutMs = 6_000)
+            if (conn.responseCode !in 200..299) return emptyList()
+            val raw = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                .trimStart('\uFEFF')
+                .trim()
+            val json = JSONObject(raw)
+            val versionsArr = json.optJSONArray("versions") ?: return emptyList()
+            val versions = buildList {
+                for (i in 0 until versionsArr.length()) {
+                    val v = versionsArr.optString(i).trim()
+                    if (v.isNotEmpty()) add(v)
+                }
+            }
+            val latestTag = pickLatestOtaTag(versions) ?: return emptyList()
+            jsDelivrMirrors.map { host ->
+                "https://$host/gh/$owner/$repo@$latestTag/version.json"
+            }
+        } catch (_: Exception) {
+            emptyList()
+        } finally {
+            conn?.disconnect()
+        }
     }
 
     private fun buildCandidateFeedUrls(raw: String): List<String> {
@@ -156,15 +253,20 @@ object OtaUpdateManager {
 
     private fun buildCandidateDownloadUrls(apkUrl: String): List<String> {
         val trimmed = apkUrl.trim()
-        val jsdMatch = Regex("^https?://[^/]*jsdelivr\\.net(/.*)$").find(trimmed)
+        val jsdMatch = Regex("^https?://[^/]*jsdelivr\\.net(/gh/([^/]+)/([^/@]+)@[^/]+/(.+))$").find(trimmed)
         if (jsdMatch != null) {
             val path = jsdMatch.groupValues[1]
+            val owner = jsdMatch.groupValues[2]
+            val repo = jsdMatch.groupValues[3]
+            val fileName = jsdMatch.groupValues[4]
             return buildList {
-                add(trimmed)
+                // 国内高速 CDN 多节点容灾 + GitHub Pages 直链兜底
                 jsDelivrMirrors.forEach { host ->
                     val mirrorUrl = "https://$host$path"
                     if (mirrorUrl !in this) add(mirrorUrl)
                 }
+                if (trimmed !in this) add(trimmed)
+                add("https://$owner.github.io/$repo/$fileName")
             }
         }
         return listOf(trimmed)
@@ -284,7 +386,7 @@ object OtaUpdateManager {
         for (candidateUrl in downloadCandidates) {
             var conn: HttpURLConnection? = null
             try {
-                conn = openWithRedirects(candidateUrl, connectTimeoutMs = 10_000)
+                conn = openWithRedirects(candidateUrl, connectTimeoutMs = 5_000)
                 val code = conn.responseCode
                 if (code !in 200..299) {
                     lastError = IllegalStateException("下载安装包失败（HTTP $code）")
@@ -297,7 +399,7 @@ object OtaUpdateManager {
 
                 conn.inputStream.use { input ->
                     FileOutputStream(targetFile).use { output ->
-                        val buffer = ByteArray(16 * 1024)
+                        val buffer = ByteArray(64 * 1024)
                         var read: Int
                         var lastEmit = 0L
                         while (input.read(buffer).also { read = it } != -1) {

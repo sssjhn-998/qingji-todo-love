@@ -57,9 +57,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.todo.TodoApplication
+import com.qingji.todo.data.AppPreferences
 import com.qingji.todo.data.RepeatRule
 import com.qingji.todo.data.TodoCategory
 import com.qingji.todo.ui.components.CustomDateTimePickerFlow
+import com.qingji.todo.ui.theme.LoveSkin
 import com.qingji.todo.ui.theme.QingJiTheme
 import com.qingji.todo.util.DateTimeUtil
 import com.qingji.todo.util.NaturalLanguageTodoParser
@@ -75,9 +77,10 @@ class QuickAddActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         val repository = (application as TodoApplication).repository
+        val selectedSkin = LoveSkin.fromId(AppPreferences.getSelectedSkinId(this))
 
         setContent {
-            QingJiTheme {
+            QingJiTheme(skin = selectedSkin) {
                 val scope = rememberCoroutineScope()
                 QuickAddOverlay(
                     onDismiss = { finish() },
@@ -317,7 +320,7 @@ internal fun QuickAddOverlay(
                                 modifier = Modifier.size(16.dp)
                             )
                         },
-                        label = { Text("自定义") }
+                        label = { Text("选日期时间") }
                     )
                 }
 

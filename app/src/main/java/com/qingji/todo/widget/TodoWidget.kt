@@ -26,6 +26,7 @@ import androidx.glance.appwidget.lazy.itemsIndexed
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.color.ColorProvider
+import androidx.glance.unit.ColorProvider as GlanceColorProvider
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -47,8 +48,10 @@ import com.qingji.todo.data.AppPreferences
 import com.qingji.todo.data.TodoCategory
 import com.qingji.todo.data.TodoDatabase
 import com.qingji.todo.data.TodoItem
+import com.qingji.todo.love.LoveStatsCalculator
 import com.qingji.todo.ui.MainActivity
 import com.qingji.todo.ui.QuickAddActivity
+import com.qingji.todo.ui.theme.LoveSkin
 import com.qingji.todo.util.DateTimeUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -62,6 +65,9 @@ class TodoWidget : GlanceAppWidget() {
         val initialItems = withContext(Dispatchers.IO) { dao.getAllSync() }
         val opacityPercent = AppPreferences.getWidgetOpacityPercent(context)
         val categoryFilter = AppPreferences.getWidgetCategoryFilter(context)
+        val skin = LoveSkin.fromId(AppPreferences.getSelectedSkinId(context))
+        val showLoveBadge = AppPreferences.isWidgetLoveBadgeEnabled(context)
+        val daysTogether = LoveStatsCalculator.calculate().daysTogether
 
         provideContent {
             val allItems by dao.observeAll().collectAsState(initial = initialItems)
@@ -69,27 +75,26 @@ class TodoWidget : GlanceAppWidget() {
                 context = context,
                 items = allItems,
                 opacityPercent = opacityPercent,
-                categoryFilter = categoryFilter
+                categoryFilter = categoryFilter,
+                skin = skin,
+                showLoveBadge = showLoveBadge,
+                daysTogether = daysTogether
             )
         }
     }
 }
 
-private val AppleWidgetTitle = ColorProvider(day = Color(0xFF1C1C1E), night = Color(0xFFFFFFFF))
-private val AppleWidgetSubtle = ColorProvider(day = Color(0xFF8E8E93), night = Color(0xFF8E8E93))
-private val AppleWidgetDone = ColorProvider(day = Color(0xFFAEAEB2), night = Color(0xFF636366))
-private val AppleWidgetBlue = ColorProvider(day = Color(0xFF007AFF), night = Color(0xFF0A84FF))
-private val AppleWidgetBlueSoft = ColorProvider(day = Color(0xFFE8F2FF), night = Color(0xFF142942))
-private val AppleWidgetPillInactive = ColorProvider(day = Color(0xFFF2F2F7), night = Color(0xFF2C2C2E))
-private val AppleWidgetRed = ColorProvider(day = Color(0xFFFF3B30), night = Color(0xFFFF453A))
-private val AppleWidgetHairline = ColorProvider(day = Color(0xFFE5E5EA), night = Color(0xFF38383A))
+private val WidgetRed = ColorProvider(day = Color(0xFFFF3B30), night = Color(0xFFFF453A))
 
 @Composable
 private fun TodoWidgetContent(
     context: Context,
     items: List<TodoItem>,
     opacityPercent: Int,
-    categoryFilter: String
+    categoryFilter: String,
+    skin: LoveSkin,
+    showLoveBadge: Boolean,
+    daysTogether: Long
 ) {
     val size = LocalSize.current
     val isExpanded = size.height >= 210.dp
@@ -97,9 +102,19 @@ private fun TodoWidgetContent(
 
     val alpha = (opacityPercent / 100f).coerceIn(0.65f, 1.0f)
     val dynamicBg = ColorProvider(
-        day = Color.White.copy(alpha = alpha),
-        night = Color(0xFF1C1C1E).copy(alpha = alpha)
+        day = skin.lightSurface.copy(alpha = alpha),
+        night = skin.darkSurface.copy(alpha = alpha)
     )
+    val primaryColor = ColorProvider(day = skin.lightPrimary, night = skin.darkPrimary)
+    val primarySoft = ColorProvider(day = skin.lightPrimaryContainer, night = skin.darkPrimaryContainer)
+    val titleColor = ColorProvider(day = skin.lightOnBackground, night = skin.darkOnBackground)
+    val subtleColor = ColorProvider(day = skin.lightOnSurfaceVariant, night = skin.darkOnSurfaceVariant)
+    val doneColor = ColorProvider(
+        day = skin.lightOnSurfaceVariant.copy(alpha = 0.6f),
+        night = skin.darkOnSurfaceVariant.copy(alpha = 0.6f)
+    )
+    val pillInactive = ColorProvider(day = skin.lightSurfaceVariant, night = skin.darkSurfaceVariant)
+    val hairlineColor = ColorProvider(day = skin.lightOutlineVariant, night = skin.darkOutlineVariant)
 
     val filteredItems = if (isExpanded && categoryFilter != "ALL") {
         items.filter { it.category == categoryFilter }
@@ -126,7 +141,7 @@ private fun TodoWidgetContent(
             .cornerRadius(24.dp)
             .padding(horizontal = 16.dp, vertical = if (isExpanded) 13.dp else 11.dp)
     ) {
-        // 顶部栏
+        // 顶部栏（跟随当前皮肤主色，并在一角低调展示恋爱天数）
         Row(
             modifier = GlanceModifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
@@ -140,7 +155,7 @@ private fun TodoWidgetContent(
                     Text(
                         text = if (isExpanded) "提醒事项" else "今天",
                         style = TextStyle(
-                            color = AppleWidgetBlue,
+                            color = primaryColor,
                             fontSize = if (isExpanded) 17.sp else 16.sp,
                             fontWeight = FontWeight.Bold
                         ),
@@ -150,17 +165,42 @@ private fun TodoWidgetContent(
                     Text(
                         text = "${pendingItems.size}",
                         style = TextStyle(
-                            color = AppleWidgetTitle,
+                            color = titleColor,
                             fontSize = if (isExpanded) 17.sp else 16.sp,
                             fontWeight = FontWeight.Bold
                         ),
                         maxLines = 1
                     )
+                    if (showLoveBadge && !isCompactWidth) {
+                        Spacer(modifier = GlanceModifier.width(8.dp))
+                        Box(
+                            modifier = GlanceModifier
+                                .background(primarySoft)
+                                .cornerRadius(8.dp)
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "在一起第 ${daysTogether} 天 ♥",
+                                style = TextStyle(
+                                    color = primaryColor,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
                 if (isExpanded) {
+                    val subtitle = if (showLoveBadge && isCompactWidth) {
+                        "在一起第 ${daysTogether} 天 ♥"
+                    } else {
+                        DateTimeUtil.formatCompactHeaderDate()
+                    }
                     Text(
-                        text = DateTimeUtil.formatCompactHeaderDate(),
-                        style = TextStyle(color = AppleWidgetSubtle, fontSize = 11.sp),
+                        text = subtitle,
+                        style = TextStyle(color = subtleColor, fontSize = 11.sp),
                         maxLines = 1
                     )
                 }
@@ -169,7 +209,7 @@ private fun TodoWidgetContent(
             Box(
                 modifier = GlanceModifier
                     .size(28.dp)
-                    .background(AppleWidgetBlue)
+                    .background(primaryColor)
                     .cornerRadius(14.dp)
                     .clickable(actionStartActivity(quickAddIntent)),
                 contentAlignment = Alignment.Center
@@ -200,7 +240,7 @@ private fun TodoWidgetContent(
                     val active = categoryFilter == key
                     Box(
                         modifier = GlanceModifier
-                            .background(if (active) AppleWidgetBlueSoft else AppleWidgetPillInactive)
+                            .background(if (active) primarySoft else pillInactive)
                             .cornerRadius(10.dp)
                             .clickable(
                                 actionRunCallback<SwitchWidgetCategoryAction>(
@@ -213,7 +253,7 @@ private fun TodoWidgetContent(
                         Text(
                             text = label,
                             style = TextStyle(
-                                color = if (active) AppleWidgetBlue else AppleWidgetSubtle,
+                                color = if (active) primaryColor else subtleColor,
                                 fontSize = 11.sp,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
                             ),
@@ -233,7 +273,7 @@ private fun TodoWidgetContent(
             modifier = GlanceModifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(AppleWidgetHairline)
+                .background(hairlineColor)
         ) {}
 
         if (pendingItems.isEmpty() && recentCompleted.isEmpty()) {
@@ -245,17 +285,17 @@ private fun TodoWidgetContent(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = "无提醒事项",
+                        text = "今天已清零啦 ♥",
                         style = TextStyle(
-                            color = AppleWidgetSubtle,
+                            color = subtleColor,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium
                         )
                     )
                     Spacer(modifier = GlanceModifier.height(2.dp))
                     Text(
-                        text = "点击右上角 + 添加",
-                        style = TextStyle(color = AppleWidgetSubtle, fontSize = 11.sp)
+                        text = "点击右上角 + 随时记录",
+                        style = TextStyle(color = subtleColor, fontSize = 11.sp)
                     )
                 }
             }
@@ -270,7 +310,11 @@ private fun TodoWidgetContent(
                         item = item,
                         isExpanded = isExpanded,
                         isCompactWidth = isCompactWidth,
-                        showDivider = index < pendingItems.lastIndex || recentCompleted.isNotEmpty()
+                        showDivider = index < pendingItems.lastIndex || recentCompleted.isNotEmpty(),
+                        titleColor = titleColor,
+                        subtleColor = subtleColor,
+                        doneColor = doneColor,
+                        hairlineColor = hairlineColor
                     )
                 }
 
@@ -284,7 +328,7 @@ private fun TodoWidgetContent(
                             Text(
                                 text = "已完成 · ${completedItems.size}",
                                 style = TextStyle(
-                                    color = AppleWidgetSubtle,
+                                    color = subtleColor,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -301,7 +345,11 @@ private fun TodoWidgetContent(
                             item = item,
                             isExpanded = isExpanded,
                             isCompactWidth = isCompactWidth,
-                            showDivider = index < recentCompleted.lastIndex
+                            showDivider = index < recentCompleted.lastIndex,
+                            titleColor = titleColor,
+                            subtleColor = subtleColor,
+                            doneColor = doneColor,
+                            hairlineColor = hairlineColor
                         )
                     }
                 }
@@ -316,7 +364,11 @@ private fun AppleWidgetTodoRow(
     item: TodoItem,
     isExpanded: Boolean,
     isCompactWidth: Boolean,
-    showDivider: Boolean
+    showDivider: Boolean,
+    titleColor: GlanceColorProvider,
+    subtleColor: GlanceColorProvider,
+    doneColor: GlanceColorProvider,
+    hairlineColor: GlanceColorProvider
 ) {
     val now = System.currentTimeMillis()
     val overdue = DateTimeUtil.isOverdue(item.dueAtMillis, item.isCompleted, now)
@@ -327,7 +379,7 @@ private fun AppleWidgetTodoRow(
         "子步骤 $doneCount/${subs.size}"
     } else null
 
-    // 防误触拆分：点击右侧标题直达编辑页，点击左侧圆圈热区原地勾选
+    // 点击右侧标题直达编辑页，点击左侧圆圈热区原地勾选
     val editIntent = Intent(context, MainActivity::class.java).apply {
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         putExtra(MainActivity.EXTRA_EDIT_TODO_ID, item.id)
@@ -340,7 +392,6 @@ private fun AppleWidgetTodoRow(
                 .padding(vertical = if (isExpanded) 5.dp else 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 左侧独立勾选热区（32dp 宽，防止滑动误触）
             Box(
                 modifier = GlanceModifier
                     .size(32.dp)
@@ -361,7 +412,6 @@ private fun AppleWidgetTodoRow(
                 )
             }
 
-            // 右侧内容区点击进入该条目编辑
             Row(
                 modifier = GlanceModifier
                     .defaultWeight()
@@ -372,7 +422,7 @@ private fun AppleWidgetTodoRow(
                     Text(
                         text = item.title,
                         style = TextStyle(
-                            color = if (item.isCompleted) AppleWidgetDone else AppleWidgetTitle,
+                            color = if (item.isCompleted) doneColor else titleColor,
                             fontSize = if (isExpanded) 14.sp else 13.sp,
                             fontWeight = if (item.isCompleted) FontWeight.Normal else FontWeight.Medium,
                             textDecoration = if (item.isCompleted) TextDecoration.LineThrough else TextDecoration.None
@@ -385,7 +435,7 @@ private fun AppleWidgetTodoRow(
                         if (subLine != null) {
                             Text(
                                 text = subLine,
-                                style = TextStyle(color = AppleWidgetSubtle, fontSize = 11.sp),
+                                style = TextStyle(color = subtleColor, fontSize = 11.sp),
                                 maxLines = 1
                             )
                         }
@@ -397,7 +447,7 @@ private fun AppleWidgetTodoRow(
                     Text(
                         text = if (overdue) "逾期 $dueLabel" else dueLabel,
                         style = TextStyle(
-                            color = if (overdue) AppleWidgetRed else AppleWidgetSubtle,
+                            color = if (overdue) WidgetRed else subtleColor,
                             fontSize = 11.sp,
                             fontWeight = if (overdue) FontWeight.Medium else FontWeight.Normal
                         ),
@@ -413,7 +463,7 @@ private fun AppleWidgetTodoRow(
                     .fillMaxWidth()
                     .padding(start = 32.dp)
                     .height(1.dp)
-                    .background(AppleWidgetHairline)
+                    .background(hairlineColor)
             ) {}
         }
     }

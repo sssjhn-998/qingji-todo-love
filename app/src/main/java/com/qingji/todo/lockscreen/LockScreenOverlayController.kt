@@ -1,0 +1,448 @@
+package com.qingji.todo.lockscreen
+
+import android.app.KeyguardManager
+import android.content.Context
+import android.graphics.PixelFormat
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.view.Gravity
+import android.view.WindowManager
+import android.widget.FrameLayout
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.qingji.todo.TodoApplication
+import com.qingji.todo.data.TodoItem
+import com.qingji.todo.util.DateTimeUtil
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/**
+ * 原生 OriginOS / iOS 18 液态毛玻璃质感「锁屏悬浮待办小组件」：
+ * - 与 vivo 锁屏天气/日出挂件同款轻透液态玻璃视觉（通透白雾玻璃渐变 + 顶部高光细描边 + 纯白微阴影文字）
+ * - 精准定位在屏幕 39% 高度处：完整避开锁屏大时钟与天气/日出小组件，且与底部超声波指纹区保持充裕留白
+ * - 运行在 IslandAccessibilityService 顶层图层，退出/划掉软件后依然稳定显示，解锁瞬间毫秒级隐藏
+ */
+class LockScreenOverlayController(
+    private val context: Context,
+    private val lifecycleOwner: LifecycleOwner,
+    private val savedStateOwner: SavedStateRegistryOwner
+) {
+    private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private val keyguardManager = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+    private val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private var overlayView: FrameLayout? = null
+    private var unlockWatchJob: Job? = null
+    private var pendingItems by mutableStateOf<List<TodoItem>>(emptyList())
+
+    private inline fun runOnMain(crossinline block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            block()
+        } else {
+            mainHandler.post { block() }
+        }
+    }
+
+    fun show(items: List<TodoItem>) {
+        runOnMain {
+            if (items.isEmpty()) {
+                hideOnMain()
+                return@runOnMain
+            }
+            pendingItems = items
+            if (overlayView != null) return@runOnMain
+
+            val density = context.resources.displayMetrics.density
+            val screenHeight = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                windowManager.currentWindowMetrics.bounds.height()
+            } else {
+                context.resources.displayMetrics.heightPixels
+            }
+            // 位于屏幕 39% 高度处：完整避开 OriginOS 锁屏时钟与天气/日出挂件（约 27%-35%），且远高于指纹区（约 70%）
+            val targetTopY = (screenHeight * 0.39f).toInt()
+            val cardWidthPx = (336f * density).toInt()
+
+            val composeView = ComposeView(context).apply {
+                setViewTreeLifecycleOwner(lifecycleOwner)
+                setViewTreeSavedStateRegistryOwner(savedStateOwner)
+                setContent {
+                    LockScreenLiquidGlassWidgetCard(
+                        items = pendingItems,
+                        onComplete = { item ->
+                            val remaining = pendingItems.filterNot { it.id == item.id }
+                            pendingItems = remaining
+                            if (remaining.isEmpty()) {
+                                hideOnMain()
+                            }
+                            scope.launch {
+                                try {
+                                    (context.applicationContext as TodoApplication).repository.markCompleted(item.id)
+                                } catch (_: Exception) {
+                                }
+                            }
+                        },
+                        onClose = { hideOnMain() }
+                    )
+                }
+            }
+
+            val container = FrameLayout(context).apply {
+                setViewTreeLifecycleOwner(lifecycleOwner)
+                setViewTreeSavedStateRegistryOwner(savedStateOwner)
+                addView(
+                    composeView,
+                    FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.WRAP_CONTENT
+                    )
+                )
+            }
+
+            @Suppress("DEPRECATION")
+            val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+
+            val params = WindowManager.LayoutParams(
+                cardWidthPx,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                flags,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                x = 0
+                y = targetTopY
+                windowAnimations = 0
+            }
+
+            try {
+                windowManager.addView(container, params)
+                overlayView = container
+                if (powerManager.isInteractive) {
+                    startUnlockWatcher()
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    /**
+     * 亮屏瞬间启动 25ms 高频锁屏态检测（仅在亮屏且卡片可见的几秒内运行，息屏或解锁立即停止，零额外耗电）：
+     * Android 的 ACTION_USER_PRESENT 广播通常比解锁动画慢 300~500ms，
+     * 直接检测 KeyguardManager.isKeyguardLocked 可在指纹/人脸解锁通过后的 25ms 内抢先移除卡片，彻底避免残留在桌面。
+     */
+    fun onScreenTurnedOn() {
+        runOnMain {
+            if (overlayView == null) return@runOnMain
+            if (!keyguardManager.isKeyguardLocked) {
+                hideOnMain()
+            } else {
+                startUnlockWatcher()
+            }
+        }
+    }
+
+    fun onScreenTurnedOff() {
+        unlockWatchJob?.cancel()
+        unlockWatchJob = null
+    }
+
+    private fun startUnlockWatcher() {
+        unlockWatchJob?.cancel()
+        unlockWatchJob = scope.launch {
+            while (isActive) {
+                if (!powerManager.isInteractive) {
+                    // 息屏后立即停止轮询，0 耗电
+                    break
+                }
+                if (!keyguardManager.isKeyguardLocked) {
+                    runOnMain { hideOnMain() }
+                    break
+                }
+                delay(25L)
+            }
+        }
+    }
+
+    fun hide() {
+        runOnMain { hideOnMain() }
+    }
+
+    fun destroy() {
+        runOnMain {
+            hideOnMain()
+            scope.cancel()
+        }
+    }
+
+    private fun hideOnMain() {
+        unlockWatchJob?.cancel()
+        unlockWatchJob = null
+        overlayView?.let { view ->
+            try {
+                windowManager.removeViewImmediate(view)
+            } catch (_: Exception) {
+            }
+        }
+        overlayView = null
+    }
+}
+
+@Composable
+fun LockScreenLiquidGlassWidgetCard(
+    items: List<TodoItem>,
+    onComplete: (TodoItem) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (items.isEmpty()) return
+    val now = System.currentTimeMillis()
+    val overdueCount = items.count { DateTimeUtil.isOverdue(it.dueAtMillis, false, now) }
+    val visible = items.take(4)
+
+    val glassShape = RoundedCornerShape(26.dp)
+    val glassFill = Brush.verticalGradient(
+        colors = listOf(
+            Color(0x4A263042),
+            Color(0x3D1C2434)
+        )
+    )
+    val glassSpecularOverlay = Brush.verticalGradient(
+        colors = listOf(
+            Color(0x36FFFFFF),
+            Color(0x12FFFFFF),
+            Color(0x08FFFFFF)
+        )
+    )
+    val glassRim = Brush.verticalGradient(
+        colors = listOf(
+            Color(0x80FFFFFF),
+            Color(0x28FFFFFF),
+            Color(0x40FFFFFF)
+        )
+    )
+    val legibleShadow = Shadow(
+        color = Color(0x55000000),
+        offset = Offset(0f, 1.2f),
+        blurRadius = 4f
+    )
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(glassShape)
+            .background(glassFill)
+            .background(glassSpecularOverlay)
+            .border(BorderStroke(0.85.dp, glassRim), glassShape)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // 极简液态玻璃顶栏：纯白微图标 + 提醒事项 + 轻透计数胶囊 + 逾期提示 + 隐形关闭键
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Checklist,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.92f),
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "提醒事项",
+                    style = TextStyle(
+                        color = Color.White.copy(alpha = 0.95f),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        shadow = legibleShadow
+                    )
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0x2AFFFFFF))
+                        .padding(horizontal = 7.dp, vertical = 1.dp)
+                ) {
+                    Text(
+                        text = items.size.toString(),
+                        style = TextStyle(
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            shadow = legibleShadow
+                        )
+                    )
+                }
+                if (overdueCount > 0) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0x45FF453A))
+                            .border(0.5.dp, Color(0x70FF6961), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 7.dp, vertical = 1.dp)
+                    ) {
+                        Text(
+                            text = "$overdueCount 项逾期",
+                            color = Color(0xFFFFD1CE),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onClose),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "暂时收起",
+                        tint = Color.White.copy(alpha = 0.62f),
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+            HorizontalDivider(thickness = 0.5.dp, color = Color(0x2BFFFFFF))
+
+            visible.forEachIndexed { idx, item ->
+                val overdue = DateTimeUtil.isOverdue(item.dueAtMillis, false, now)
+                val dueLabel = item.dueAtMillis?.let {
+                    val formatted = DateTimeUtil.formatDueLabel(it, now)
+                    if (overdue) "逾期 $formatted" else formatted
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onComplete(item) }
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .border(
+                                    1.6.dp,
+                                    if (overdue) Color(0xFFFF7A72) else Color.White.copy(alpha = 0.80f),
+                                    CircleShape
+                                )
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = item.title,
+                            style = TextStyle(
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                shadow = legibleShadow
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (dueLabel != null) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (overdue) Color(0x3DFF453A) else Color(0x22FFFFFF)
+                        ) {
+                            Text(
+                                text = dueLabel,
+                                color = if (overdue) Color(0xFFFFD4D0) else Color.White.copy(alpha = 0.90f),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+                if (idx < visible.lastIndex) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 28.dp),
+                        thickness = 0.5.dp,
+                        color = Color(0x1FFFFFFF)
+                    )
+                }
+            }
+
+            if (items.size > visible.size) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "还有 ${items.size - visible.size} 项待办",
+                    style = TextStyle(
+                        color = Color.White.copy(alpha = 0.72f),
+                        fontSize = 11.sp,
+                        shadow = legibleShadow
+                    ),
+                    modifier = Modifier.padding(start = 28.dp)
+                )
+            }
+        }
+    }
+}

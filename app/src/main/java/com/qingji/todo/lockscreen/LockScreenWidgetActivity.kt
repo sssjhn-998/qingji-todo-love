@@ -63,11 +63,12 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.qingji.todo.TodoApplication
+import com.qingji.todo.data.AppPreferences
 import com.qingji.todo.data.TodoItem
 import com.qingji.todo.ui.QuickAddActivity
-import com.qingji.todo.ui.theme.AppleBlueDark
 import com.qingji.todo.ui.theme.AppleGreenDark
 import com.qingji.todo.ui.theme.AppleRedDark
+import com.qingji.todo.ui.theme.LoveSkin
 import com.qingji.todo.ui.theme.QingJiTheme
 import com.qingji.todo.util.DateTimeUtil
 import kotlinx.coroutines.Dispatchers
@@ -121,9 +122,10 @@ class LockScreenWidgetActivity : ComponentActivity() {
         }
 
         val repo = (application as TodoApplication).repository
+        val selectedSkin = LoveSkin.fromId(AppPreferences.getSelectedSkinId(this))
 
         setContent {
-            QingJiTheme(darkTheme = true) {
+            QingJiTheme(skin = selectedSkin, darkTheme = true) {
                 val allItems by repo.todosFlow.collectAsState(initial = emptyList())
                 val pendingItems = remember(allItems) { allItems.filter { !it.isCompleted } }
 
@@ -307,7 +309,7 @@ fun LockScreenWidgetScreen(
                     ) {
                         Text(
                             text = "提醒事项",
-                            color = AppleBlueDark,
+                            color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
                             fontSize = 17.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -338,7 +340,7 @@ fun LockScreenWidgetScreen(
                             modifier = Modifier
                                 .size(28.dp)
                                 .clip(CircleShape)
-                                .background(AppleBlueDark)
+                                .background(androidx.compose.material3.MaterialTheme.colorScheme.primary)
                                 .clickable(onClick = onQuickAdd),
                             contentAlignment = Alignment.Center
                         ) {

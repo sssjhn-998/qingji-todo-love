@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="vivo_blue">#0A84FF</color>
-    <color name="widget_preview_bg">#1C1C1E</color>
-    <color name="widget_preview_text">#FFFFFF</color>
-    <color name="widget_preview_subtext">#8E8E93</color>
-    <color name="widget_preview_divider">#2C2C2E</color>
+    <color name="vivo_blue">#EB9BB0</color>
+    <color name="widget_preview_bg">#201A1D</color>
+    <color name="widget_preview_text">#FAF2F4</color>
+    <color name="widget_preview_subtext">#B39EA5</color>
+    <color name="widget_preview_divider">#3A2E33</color>
     <color name="widget_preview_red">#FF453A</color>
     <color name="widget_preview_red_bg">#26FF453A</color>
 </resources>

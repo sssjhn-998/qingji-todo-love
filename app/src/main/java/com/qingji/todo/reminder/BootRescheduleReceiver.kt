@@ -4,7 +4,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.qingji.todo.TodoApplication
-import com.qingji.todo.lockscreen.LockScreenWakeService
 import com.qingji.todo.widget.WidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,7 +18,6 @@ class BootRescheduleReceiver : BroadcastReceiver() {
                 val app = context.applicationContext as TodoApplication
                 app.repository.rescheduleAllPendingReminders()
                 WidgetUpdater.refreshAll(context.applicationContext)
-                LockScreenWakeService.syncState(context.applicationContext)
             } finally {
                 pendingResult.finish()
             }

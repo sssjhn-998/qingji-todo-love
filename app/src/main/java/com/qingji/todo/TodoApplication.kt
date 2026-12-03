@@ -1,6 +1,7 @@
 package com.qingji.todo
 
 import android.app.Application
+import com.qingji.todo.data.AppPreferences
 import com.qingji.todo.data.TodoDatabase
 import com.qingji.todo.data.TodoRepository
 import com.qingji.todo.lockscreen.LockScreenTodoManager
@@ -26,6 +27,11 @@ class TodoApplication : Application() {
         ReminderScheduler.ensureNotificationChannel(this)
         LockScreenTodoManager.ensureChannel(this)
         OtaUpdateManager.ensureChannel(this)
-        OtaCheckWorker.schedulePeriodicCheck(this)
+        // 专属版默认关闭后台 OTA 自动检查，防止被 vivo 主线版本误覆盖
+        if (AppPreferences.isOtaAutoPushEnabled(this) && AppPreferences.getOtaFeedUrl(this).isNotBlank()) {
+            OtaCheckWorker.schedulePeriodicCheck(this)
+        } else {
+            OtaCheckWorker.cancelPeriodicCheck(this)
+        }
     }
 }

@@ -1,4 +1,4 @@
-package com.qingji.todo.vivo
+package com.qingji.todo.oppo
 
 import android.Manifest
 import android.appwidget.AppWidgetManager
@@ -13,18 +13,44 @@ import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.qingji.todo.data.AppPreferences
+import com.qingji.todo.island.IslandAccessibilityService
 import com.qingji.todo.lockscreen.LockScreenTodoManager
 import com.qingji.todo.reminder.ReminderScheduler
 import com.qingji.todo.widget.TodoWidgetReceiver
 
 enum class CheckableSetting(val displayName: String, val retryHint: String) {
-    NOTIFICATIONS("通知显示权限", "请在系统通知页打开「允许通知」与「锁屏显示」开关"),
-    EXACT_ALARM("精准闹钟提醒", "请打开「允许设置闹钟和提醒」开关"),
-    BATTERY_OPTIMIZATION("忽略电池优化", "请在电池设置中选择「无限制 / 允许后台高耗电」"),
-    OVERLAY("悬浮窗权限（灵动岛）", "请在「显示在其他应用上层」中找到轻记待办并打开"),
-    INSTALL_PACKAGES("应用内安装权限（OTA）", "请打开「允许来自此来源的应用」以便自动安装更新"),
-    VIVO_AUTOSTART("vivo 后台高耗电 / 自启动", "请在耗电管理中允许后台高耗电并开启自启动"),
-    PIN_WIDGET("桌面待办小组件", "如未弹窗，请在桌面双指捏合 → 原子组件/微件 添加「轻记待办卡片」")
+    NOTIFICATIONS(
+        "通知与锁屏显示权限",
+        "请在「通知与状态栏 → 通知管理」中打开「允许通知」与「锁屏通知显示」"
+    ),
+    EXACT_ALARM(
+        "精准闹钟提醒",
+        "请打开「允许设置闹钟和提醒」开关，确保准时响铃"
+    ),
+    BATTERY_OPTIMIZATION(
+        "电池优化白名单",
+        "请在电池设置中选择「不优化 / 允许后台运行」"
+    ),
+    OVERLAY(
+        "悬浮窗权限（开启灵动岛时需要）",
+        "请在「显示在其他应用上层」中找到「轻记 · 专属版」并打开"
+    ),
+    ACCESSIBILITY_ISLAND(
+        "无障碍挖孔置顶（灵动岛进阶可选）",
+        "请在无障碍 → 已下载的应用中开启「轻记 · 专属版 灵动岛顶层置顶」"
+    ),
+    COLOROS_BACKGROUND(
+        "ColorOS 后台保活与自启动",
+        "请在「应用管理 → 耗电管理」中开启「允许完全后台行为」与「允许自启动」"
+    ),
+    INSTALL_PACKAGES(
+        "应用内安装权限（可选）",
+        "仅在手动配置专属 OTA 源时需要开启"
+    ),
+    PIN_WIDGET(
+        "桌面待办小组件",
+        "如未弹出添加窗口，请在桌面空白处双指捏合 → 卡片/插件 添加「轻记 · 专属待办卡片」"
+    )
 }
 
 data class PermissionVerificationFeedback(
@@ -34,57 +60,65 @@ data class PermissionVerificationFeedback(
     val message: String
 )
 
-data class OriginOsHealthStatus(
-    val isVivoDevice: Boolean,
+data class ColorOsHealthStatus(
+    val isOppoDevice: Boolean,
     val notificationsGranted: Boolean,
     val exactAlarmsGranted: Boolean,
     val ignoringBatteryOptimizations: Boolean,
     val overlayPermissionGranted: Boolean = false,
+    val accessibilityIslandGranted: Boolean = false,
     val installPackagesGranted: Boolean = false,
-    val vivoBackgroundConfirmed: Boolean = false,
-    val dynamicIslandEnabled: Boolean = true,
-    val dynamicIslandPreAlertEnabled: Boolean = true,
+    val colorOsBackgroundConfirmed: Boolean = false,
+    val dynamicIslandEnabled: Boolean = false,
+    val dynamicIslandPreAlertEnabled: Boolean = false,
     val islandTopOffsetDp: Int = 0,
     val lockScreenTodoEnabled: Boolean = true,
     val lockScreenChannelReady: Boolean = true,
     val widgetOpacityPercent: Int = 100,
+    val widgetLoveBadgeEnabled: Boolean = true,
     val widgetPinnedCount: Int = 0
 ) {
+    /** 启动体检仅校验核心三项，绝不强制弹出悬浮窗/无障碍授权提示 */
     val missingCorePermissions: List<CheckableSetting>
         get() = buildList {
             if (!notificationsGranted) add(CheckableSetting.NOTIFICATIONS)
             if (!exactAlarmsGranted) add(CheckableSetting.EXACT_ALARM)
             if (!ignoringBatteryOptimizations) add(CheckableSetting.BATTERY_OPTIMIZATION)
-            if (dynamicIslandEnabled && !overlayPermissionGranted) add(CheckableSetting.OVERLAY)
         }
 
     val coreReady: Boolean
         get() = missingCorePermissions.isEmpty()
 
     val allReady: Boolean
-        get() = coreReady && vivoBackgroundConfirmed
+        get() = coreReady && colorOsBackgroundConfirmed
 
     fun isSettingGranted(setting: CheckableSetting): Boolean = when (setting) {
         CheckableSetting.NOTIFICATIONS -> notificationsGranted
         CheckableSetting.EXACT_ALARM -> exactAlarmsGranted
         CheckableSetting.BATTERY_OPTIMIZATION -> ignoringBatteryOptimizations
         CheckableSetting.OVERLAY -> overlayPermissionGranted
+        CheckableSetting.ACCESSIBILITY_ISLAND -> accessibilityIslandGranted
         CheckableSetting.INSTALL_PACKAGES -> installPackagesGranted
-        CheckableSetting.VIVO_AUTOSTART -> vivoBackgroundConfirmed
+        CheckableSetting.COLOROS_BACKGROUND -> colorOsBackgroundConfirmed
         CheckableSetting.PIN_WIDGET -> widgetPinnedCount > 0
     }
 }
 
-object OriginOsHelper {
+/**
+ * OPPO A1 / ColorOS（Android 13）适配助手：
+ * - 所有系统设置跳转均带 try-catch 安全降级至应用详情页（ACTION_APPLICATION_DETAILS_SETTINGS），绝不崩溃
+ * - 灵动岛默认关闭，只有用户主动打开开关时才按需引导悬浮窗或无障碍权限
+ */
+object ColorOsHelper {
 
-    fun isVivoOrIqoo(): Boolean {
+    fun isOppoOrColorOs(): Boolean {
         val brand = Build.BRAND.orEmpty().lowercase()
         val manufacturer = Build.MANUFACTURER.orEmpty().lowercase()
-        return brand.contains("vivo") || brand.contains("iqoo") ||
-            manufacturer.contains("vivo") || manufacturer.contains("iqoo")
+        return brand.contains("oppo") || brand.contains("oneplus") || brand.contains("realme") ||
+            manufacturer.contains("oppo") || manufacturer.contains("oneplus") || manufacturer.contains("realme")
     }
 
-    fun inspectStatus(context: Context): OriginOsHealthStatus {
+    fun inspectStatus(context: Context): ColorOsHealthStatus {
         val notifOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.checkSelfPermission(
                 context,
@@ -97,10 +131,24 @@ object OriginOsHelper {
 
         val exactOk = ReminderScheduler.canScheduleExactAlarms(context)
 
-        val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-        val batteryOk = pm.isIgnoringBatteryOptimizations(context.packageName)
+        val batteryOk = try {
+            val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+            pm.isIgnoringBatteryOptimizations(context.packageName)
+        } catch (_: Exception) {
+            true
+        }
 
-        val overlayOk = Settings.canDrawOverlays(context)
+        val overlayOk = try {
+            Settings.canDrawOverlays(context)
+        } catch (_: Exception) {
+            false
+        }
+
+        val accessibilityOk = try {
+            IslandAccessibilityService.isEnabled(context)
+        } catch (_: Exception) {
+            false
+        }
 
         val installOk = try {
             context.packageManager.canRequestPackageInstalls()
@@ -115,35 +163,37 @@ object OriginOsHelper {
             0
         }
 
-        return OriginOsHealthStatus(
-            isVivoDevice = isVivoOrIqoo(),
+        return ColorOsHealthStatus(
+            isOppoDevice = isOppoOrColorOs(),
             notificationsGranted = notifOk,
             exactAlarmsGranted = exactOk,
             ignoringBatteryOptimizations = batteryOk,
             overlayPermissionGranted = overlayOk,
+            accessibilityIslandGranted = accessibilityOk,
             installPackagesGranted = installOk,
-            vivoBackgroundConfirmed = AppPreferences.isVivoBackgroundConfirmed(context),
+            colorOsBackgroundConfirmed = AppPreferences.isColorOsBackgroundConfirmed(context),
             dynamicIslandEnabled = AppPreferences.isDynamicIslandEnabled(context),
             dynamicIslandPreAlertEnabled = AppPreferences.isDynamicIslandPreAlertEnabled(context),
             islandTopOffsetDp = AppPreferences.getIslandTopOffsetDp(context),
             lockScreenTodoEnabled = AppPreferences.isLockScreenTodoEnabled(context),
             lockScreenChannelReady = LockScreenTodoManager.isChannelReady(context),
             widgetOpacityPercent = AppPreferences.getWidgetOpacityPercent(context),
+            widgetLoveBadgeEnabled = AppPreferences.isWidgetLoveBadgeEnabled(context),
             widgetPinnedCount = widgetCount
         )
     }
 
     fun verifySettingReturn(
         setting: CheckableSetting,
-        newStatus: OriginOsHealthStatus,
+        newStatus: ColorOsHealthStatus,
         previousWidgetCount: Int
     ): PermissionVerificationFeedback {
-        if (setting == CheckableSetting.VIVO_AUTOSTART) {
+        if (setting == CheckableSetting.COLOROS_BACKGROUND) {
             return PermissionVerificationFeedback(
                 setting = setting,
-                succeeded = newStatus.vivoBackgroundConfirmed,
+                succeeded = newStatus.colorOsBackgroundConfirmed,
                 requiresManualConfirm = true,
-                message = "vivo 后台高耗电与自启动无法由系统接口直接读取，请确认刚才是否已打开？"
+                message = "ColorOS 耗电管理与自启动开关无法直接读取，请确认是否已开启「允许完全后台行为」？"
             )
         }
         if (setting == CheckableSetting.PIN_WIDGET) {
@@ -152,9 +202,9 @@ object OriginOsHelper {
                 setting = setting,
                 succeeded = added,
                 message = if (added) {
-                    "已确认桌面小组件添加成功（当前共 ${newStatus.widgetPinnedCount} 个）"
+                    "桌面小组件已添加成功（当前共 ${newStatus.widgetPinnedCount} 个）"
                 } else {
-                    "尚未检测到新添加的桌面小组件，可在桌面空白处双指捏合添加「轻记待办卡片」"
+                    "暂未检测到新添加的小组件，可在桌面空白处双指捏合 → 卡片/插件 添加「轻记 · 专属待办卡片」"
                 }
             )
         }
@@ -164,9 +214,9 @@ object OriginOsHelper {
             setting = setting,
             succeeded = ok,
             message = if (ok) {
-                "「${setting.displayName}」已验证开启成功"
+                "「${setting.displayName}」已验证开启"
             } else {
-                "尚未检测到「${setting.displayName}」开启，${setting.retryHint}"
+                "暂未检测到「${setting.displayName}」开启，${setting.retryHint}"
             }
         )
     }
@@ -177,8 +227,9 @@ object OriginOsHelper {
             CheckableSetting.EXACT_ALARM -> openExactAlarmSettings(context)
             CheckableSetting.BATTERY_OPTIMIZATION -> openBatteryOptimizationSettings(context)
             CheckableSetting.OVERLAY -> openOverlayPermissionSettings(context)
+            CheckableSetting.ACCESSIBILITY_ISLAND -> openAccessibilitySettings(context)
+            CheckableSetting.COLOROS_BACKGROUND -> openColorOsBackgroundSettings(context)
             CheckableSetting.INSTALL_PACKAGES -> openUnknownAppSourcesSettings(context)
-            CheckableSetting.VIVO_AUTOSTART -> openVivoAutoStartOrAppSettings(context)
             CheckableSetting.PIN_WIDGET -> requestPinTodoWidget(context)
         }
     }
@@ -192,11 +243,10 @@ object OriginOsHelper {
         openAppDetailsSettings(context)
     }
 
-    fun openUnknownAppSourcesSettings(context: Context) {
-        val intent = Intent(
-            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-            Uri.parse("package:${context.packageName}")
-        ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+    fun openAccessibilitySettings(context: Context) {
+        val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
         if (startSafely(context, intent)) return
         openAppDetailsSettings(context)
     }
@@ -206,37 +256,19 @@ object OriginOsHelper {
             putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        startSafely(context, intent)
+        if (startSafely(context, intent)) return
+        openAppDetailsSettings(context)
     }
 
-    /** 直达 vivo 应用权限页（开启「锁屏显示」与「后台弹出界面」），回退到锁屏通知通道设置 */
+    /** 跳转 ColorOS 锁屏通知通道设置，失败自动降级至通知管理或应用详情 */
     fun openLockScreenChannelSettings(context: Context) {
         LockScreenTodoManager.ensureChannel(context)
-        if (isVivoOrIqoo()) {
-            val vivoPermIntents = listOf(
-                Intent().apply {
-                    component = ComponentName(
-                        "com.vivo.permissionmanager",
-                        "com.vivo.permissionmanager.activity.SoftPermissionDetailActivity"
-                    )
-                    putExtra("packagename", context.packageName)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                },
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                    data = Uri.parse("package:${context.packageName}")
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-            )
-            for (intent in vivoPermIntents) {
-                if (startSafely(context, intent)) return
-            }
-        }
-        val intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+        val channelIntent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
             putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
             putExtra(Settings.EXTRA_CHANNEL_ID, LockScreenTodoManager.CHANNEL_ID)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        if (startSafely(context, intent)) return
+        if (startSafely(context, channelIntent)) return
         openNotificationSettings(context)
     }
 
@@ -265,19 +297,44 @@ object OriginOsHelper {
         openAppDetailsSettings(context)
     }
 
-    fun openVivoAutoStartOrAppSettings(context: Context) {
+    /** 跳转 OPPO / ColorOS 耗电管理或自启动管理，全链路 try-catch 降级到应用详情页 */
+    fun openColorOsBackgroundSettings(context: Context) {
         val candidates = listOf(
-            ComponentName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"),
-            ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
-            ComponentName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity")
+            ComponentName(
+                "com.oplus.battery",
+                "com.oplus.powermanager.fuelgaue.PowerUsageModelActivity"
+            ),
+            ComponentName(
+                "com.coloros.safecenter",
+                "com.coloros.safecenter.permission.startup.StartupAppListActivity"
+            ),
+            ComponentName(
+                "com.coloros.safecenter",
+                "com.coloros.safecenter.startupapp.StartupAppListActivity"
+            ),
+            ComponentName(
+                "com.coloros.oppoguardelf",
+                "com.coloros.powermanager.fuelgaue.PowerUsageModelActivity"
+            )
         )
         for (cn in candidates) {
             val intent = Intent().apply {
                 component = cn
+                putExtra("package_name", context.packageName)
+                putExtra("packageName", context.packageName)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             if (startSafely(context, intent)) return
         }
+        openAppDetailsSettings(context)
+    }
+
+    fun openUnknownAppSourcesSettings(context: Context) {
+        val intent = Intent(
+            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+            Uri.parse("package:${context.packageName}")
+        ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+        if (startSafely(context, intent)) return
         openAppDetailsSettings(context)
     }
 
@@ -290,10 +347,10 @@ object OriginOsHelper {
     }
 
     fun requestPinTodoWidget(context: Context): Boolean {
-        val awm = AppWidgetManager.getInstance(context)
-        if (!awm.isRequestPinAppWidgetSupported) return false
-        val provider = ComponentName(context, TodoWidgetReceiver::class.java)
         return try {
+            val awm = AppWidgetManager.getInstance(context)
+            if (!awm.isRequestPinAppWidgetSupported) return false
+            val provider = ComponentName(context, TodoWidgetReceiver::class.java)
             awm.requestPinAppWidget(provider, null, null)
         } catch (_: Exception) {
             false

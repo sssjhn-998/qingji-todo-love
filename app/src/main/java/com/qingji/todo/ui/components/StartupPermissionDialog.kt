@@ -31,27 +31,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import com.qingji.todo.ui.theme.AppleBlue
-import com.qingji.todo.ui.theme.AppleBlueDark
+import com.qingji.todo.oppo.CheckableSetting
+import com.qingji.todo.oppo.ColorOsHealthStatus
+import com.qingji.todo.oppo.PermissionVerificationFeedback
 import com.qingji.todo.ui.theme.AppleGreen
 import com.qingji.todo.ui.theme.AppleGreenDark
 import com.qingji.todo.ui.theme.AppleOrange
 import com.qingji.todo.ui.theme.AppleOrangeDark
-import com.qingji.todo.vivo.CheckableSetting
-import com.qingji.todo.vivo.OriginOsHealthStatus
-import com.qingji.todo.vivo.PermissionVerificationFeedback
 
 /**
- * App 启动权限自动体检弹窗（发现缺失核心权限时自动弹出，每项点击返回后实时回检结果）
+ * OPPO ColorOS 启动权限精简体检弹窗（无悬浮窗权限要求，仅检查通知/锁屏、精准闹钟与电池优化）
  */
 @Composable
 fun StartupPermissionCheckDialog(
-    status: OriginOsHealthStatus,
+    status: ColorOsHealthStatus,
     lastFeedback: PermissionVerificationFeedback?,
     onLaunchSetting: (CheckableSetting) -> Unit,
     onDismiss: () -> Unit
@@ -68,21 +65,20 @@ fun StartupPermissionCheckDialog(
 
 @Composable
 fun StartupPermissionCheckCard(
-    status: OriginOsHealthStatus,
+    status: ColorOsHealthStatus,
     lastFeedback: PermissionVerificationFeedback?,
     onLaunchSetting: (CheckableSetting) -> Unit,
     onDismiss: () -> Unit
 ) {
     val dark = isSystemInDarkTheme()
-    val blue = if (dark) AppleBlueDark else AppleBlue
+    val primary = MaterialTheme.colorScheme.primary
     val green = if (dark) AppleGreenDark else AppleGreen
     val orange = if (dark) AppleOrangeDark else AppleOrange
 
     val items = listOf(
         CheckableSetting.NOTIFICATIONS,
         CheckableSetting.EXACT_ALARM,
-        CheckableSetting.BATTERY_OPTIMIZATION,
-        CheckableSetting.OVERLAY
+        CheckableSetting.BATTERY_OPTIMIZATION
     )
     val missingCount = status.missingCorePermissions.size
 
@@ -102,29 +98,29 @@ fun StartupPermissionCheckCard(
                     modifier = Modifier
                         .size(38.dp)
                         .clip(CircleShape)
-                        .background((if (missingCount == 0) green else blue).copy(alpha = 0.14f)),
+                        .background((if (missingCount == 0) green else primary).copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.VerifiedUser,
                         contentDescription = null,
-                        tint = if (missingCount == 0) green else blue,
+                        tint = if (missingCount == 0) green else primary,
                         modifier = Modifier.size(21.dp)
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (missingCount == 0) "核心权限已全部就绪" else "启动权限自动体检",
+                        text = if (missingCount == 0) "提醒权限已全部就绪" else "开启准时提醒权限",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = if (missingCount == 0) {
-                            "灵动岛、锁屏待办与准时提醒已完整激活"
+                            "锁屏待办与到点通知均已就绪，安心使用吧"
                         } else {
-                            "还差 $missingCount 项未开启，每项设置返回后自动验证结果"
+                            "只需开启这 $missingCount 项，即可让提醒在 OPPO 上准时不漏"
                         },
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -201,7 +197,7 @@ fun StartupPermissionCheckCard(
                                 text = if (granted) "已通过" else "去开启",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (granted) green else blue
+                                color = if (granted) green else primary
                             )
                         }
                         if (index < items.lastIndex) {
@@ -258,19 +254,19 @@ fun StartupPermissionCheckCard(
 }
 
 /**
- * 针对 vivo 后台高耗电/自启动（系统未暴露读取接口）返回后的确认弹窗
+ * 针对 ColorOS 耗电管理 / 自启动（系统未暴露读取接口）返回后的确认弹窗
  */
 @Composable
-fun VivoManualConfirmDialog(
+fun ColorOsManualConfirmDialog(
     onConfirmed: () -> Unit,
     onRetry: () -> Unit,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("确认 vivo 后台权限设置", fontWeight = FontWeight.Bold) },
+        title = { Text("确认 ColorOS 后台权限", fontWeight = FontWeight.Bold) },
         text = {
-            Text("由于 OriginOS 暂未开放系统级查询接口，请确认您刚才是否已在耗电管理中开启「允许后台高耗电」与「自启动」？")
+            Text("请确认您刚才是否已在「应用管理 → 耗电管理」中开启了「允许完全后台行为」与「允许自启动」？")
         },
         confirmButton = {
             TextButton(onClick = onConfirmed) {

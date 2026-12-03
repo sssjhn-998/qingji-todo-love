@@ -7,3 +7,5 @@ ota_release/
 app/keystore/
 .idea/
 *.iml
+
+preview/

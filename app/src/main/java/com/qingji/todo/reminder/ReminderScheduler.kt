@@ -89,10 +89,13 @@ object ReminderScheduler {
             alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, alarmIntent)
         }
 
-        // 若开启灵动岛临期 10 分钟倒计时且距离到期超过 10 分钟，额外预约临期提醒
+        // 仅当用户主动开启灵动岛 + 10 分钟临期倒计时时，才预约临期提醒
         val preAlertTime = triggerAt - PRE_ALERT_LEAD_MILLIS
         val preIntent = buildAlarmPendingIntent(context, item.id, item.title, item.note, isPreAlert = true)
-        if (AppPreferences.isDynamicIslandPreAlertEnabled(context) && preAlertTime > now + 30_000L) {
+        if (AppPreferences.isDynamicIslandEnabled(context) &&
+            AppPreferences.isDynamicIslandPreAlertEnabled(context) &&
+            preAlertTime > now + 30_000L
+        ) {
             try {
                 if (canScheduleExactAlarms(context)) {
                     alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, preAlertTime, preIntent)
@@ -139,7 +142,7 @@ object ReminderScheduler {
         val suffix = if (isPreAlert) "PRE_$todoId" else "$todoId"
         val reqCode = if (isPreAlert) requestCodeFor(todoId) + 500_000 else requestCodeFor(todoId)
         val intent = Intent(context, ReminderReceiver::class.java).apply {
-            action = "com.qingji.todo.ACTION_REMINDER_$suffix"
+            action = "${context.packageName}.ACTION_REMINDER_$suffix"
             putExtra(EXTRA_TODO_ID, todoId)
             putExtra(EXTRA_TODO_TITLE, title)
             putExtra(EXTRA_TODO_NOTE, note)

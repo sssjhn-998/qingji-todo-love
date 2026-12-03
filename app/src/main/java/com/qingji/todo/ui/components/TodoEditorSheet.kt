@@ -291,7 +291,7 @@ fun TodoEditorSheet(
                             modifier = Modifier.size(16.dp)
                         )
                     },
-                    label = { Text("自定义") }
+                    label = { Text("选日期时间") }
                 )
             }
 
@@ -311,7 +311,14 @@ fun TodoEditorSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { showCustomPicker = true }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Alarm,
                                     contentDescription = null,
@@ -324,6 +331,12 @@ fun TodoEditorSheet(
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "修改 ›",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             TextButton(
@@ -350,12 +363,12 @@ fun TodoEditorSheet(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "到期灵动岛与通知提醒",
+                                    text = "到期准时通知提醒",
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Medium
                                 )
                                 Text(
-                                    text = "支持前 10 分钟灵动岛倒计时与到点准时提示",
+                                    text = "到点发送高优先级系统通知，并同步高亮锁屏待办卡片",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

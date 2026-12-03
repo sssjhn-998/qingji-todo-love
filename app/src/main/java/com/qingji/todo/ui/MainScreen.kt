@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -59,9 +60,12 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,43 +84,70 @@ import com.qingji.todo.data.SubTask
 import com.qingji.todo.data.SubTaskCodec
 import com.qingji.todo.data.TodoCategory
 import com.qingji.todo.data.TodoItem
+import com.qingji.todo.love.LoveConfig
+import com.qingji.todo.love.LoveStats
+import com.qingji.todo.love.SplashLaunchMode
+import com.qingji.todo.oppo.CheckableSetting
+import com.qingji.todo.oppo.ColorOsHealthStatus
+import com.qingji.todo.oppo.PermissionVerificationFeedback
 import com.qingji.todo.ota.OtaReleaseInfo
 import com.qingji.todo.ota.OtaUiState
-import com.qingji.todo.ui.components.OriginOsGuideSheet
+import com.qingji.todo.ui.components.AllDonePraiseCard
+import com.qingji.todo.ui.components.CelebrationParticlesOverlay
+import com.qingji.todo.ui.components.ColorOsGuideSheet
+import com.qingji.todo.ui.components.ColorOsManualConfirmDialog
+import com.qingji.todo.ui.components.LoveAnniversaryBannerCard
+import com.qingji.todo.ui.components.LoveSplashOverlay
+import com.qingji.todo.ui.components.LoveUpdateDialog
+import com.qingji.todo.ui.components.OurTimeCardSheet
+import com.qingji.todo.ui.components.SecretLetterDialog
+import com.qingji.todo.ui.components.SpecialDayBlessingDialog
 import com.qingji.todo.ui.components.StartupPermissionCheckDialog
+import com.qingji.todo.ui.components.ThemeSkinSheet
 import com.qingji.todo.ui.components.TodoEditorSheet
-import com.qingji.todo.ui.components.VivoManualConfirmDialog
-import com.qingji.todo.ui.theme.AppleBlue
-import com.qingji.todo.ui.theme.AppleBlueDark
 import com.qingji.todo.ui.theme.AppleGreen
 import com.qingji.todo.ui.theme.AppleGreenDark
 import com.qingji.todo.ui.theme.AppleOrange
 import com.qingji.todo.ui.theme.AppleOrangeDark
 import com.qingji.todo.ui.theme.AppleRed
 import com.qingji.todo.ui.theme.AppleRedDark
+import com.qingji.todo.ui.theme.LocalLoveSkin
+import com.qingji.todo.ui.theme.LoveSkin
 import com.qingji.todo.util.DateTimeUtil
-import com.qingji.todo.vivo.CheckableSetting
-import com.qingji.todo.vivo.OriginOsHealthStatus
-import com.qingji.todo.vivo.PermissionVerificationFeedback
 import kotlinx.coroutines.launch
+import java.time.LocalTime
+import kotlin.random.Random
 
 @Composable
 fun MainScreen(
     uiState: MainUiState,
-    healthStatus: OriginOsHealthStatus,
+    healthStatus: ColorOsHealthStatus,
+    loveStats: LoveStats,
+    splashMode: SplashLaunchMode,
+    splashEnabled: Boolean,
     externalEditTodoId: Long?,
     onConsumedExternalEdit: () -> Unit,
     showStartupPermissionDialog: Boolean,
     showSettingsSheet: Boolean,
-    showVivoManualConfirmDialog: Boolean,
+    showThemeSheet: Boolean,
+    showColorOsManualConfirmDialog: Boolean,
+    showSpecialDayDialog: Boolean,
+    showOtaUpdateDialog: Boolean,
     lastVerificationFeedback: PermissionVerificationFeedback?,
     otaUiState: OtaUiState,
-    otaFeedUrl: String,
     otaAutoPushEnabled: Boolean,
+    onSplashFinished: () -> Unit,
+    onSelectSkin: (LoveSkin) -> Unit,
+    onToggleSplashEnabled: (Boolean) -> Unit,
+    onReplayFirstWelcome: () -> Unit,
+    onToggleWidgetLoveBadge: (Boolean) -> Unit,
     onDismissStartupDialog: () -> Unit,
+    onDismissSpecialDayDialog: () -> Unit,
+    onDismissOtaUpdateDialog: () -> Unit,
     onSetShowSettingsSheet: (Boolean) -> Unit,
-    onConfirmVivoBackground: (Boolean) -> Unit,
-    onDismissVivoConfirmDialog: () -> Unit,
+    onSetShowThemeSheet: (Boolean) -> Unit,
+    onConfirmColorOsBackground: (Boolean) -> Unit,
+    onDismissColorOsConfirmDialog: () -> Unit,
     onLaunchSettingCheck: (CheckableSetting) -> Unit,
     onSelectFilter: (TodoFilter) -> Unit,
     onSelectCategory: (TodoCategory?) -> Unit,
@@ -130,26 +161,47 @@ fun MainScreen(
     onToggleDynamicIsland: (Boolean) -> Unit,
     onToggleDynamicIslandPreAlert: (Boolean) -> Unit,
     onAdjustIslandTopOffset: (Int) -> Unit,
+    onPreviewDynamicIsland: (Boolean) -> Unit,
     onToggleLockScreenTodo: (Boolean) -> Unit,
     onTestLockScreenTodo: () -> Unit,
     onOpenLockScreenChannelSettings: () -> Unit,
     onChangeWidgetOpacity: (Int) -> Unit,
-    onPreviewDynamicIsland: (Boolean) -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
-    onSaveOtaFeedUrl: (String) -> Unit,
     onToggleOtaAutoPush: (Boolean) -> Unit,
-    onCheckOtaNow: (String) -> Unit,
-    onDownloadAndInstallOta: (OtaReleaseInfo) -> Unit,
-    onTestOtaPush: () -> Unit
+    onCheckOtaNow: () -> Unit,
+    onDownloadAndInstallOta: (OtaReleaseInfo) -> Unit
 ) {
     val dark = isSystemInDarkTheme()
+    val currentSkin = LocalLoveSkin.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
     var showEditor by remember { mutableStateOf(false) }
     var editingItem by remember { mutableStateOf<TodoItem?>(null) }
+    var showTimeCardSheet by remember { mutableStateOf(false) }
+    var showSecretLetterDialog by remember { mutableStateOf(false) }
+
+    // 今日全部完成庆祝动效 + 暖心夸夸小纸条状态
+    var previousTodayPending by remember { mutableIntStateOf(-1) }
+    var previousAllPending by remember { mutableIntStateOf(-1) }
+    var celebrationTrigger by remember { mutableIntStateOf(0) }
+    var praiseNoteIndex by remember {
+        mutableIntStateOf(Random.nextInt(LoveConfig.COMPLETION_PRAISE_NOTES.size))
+    }
+
+    LaunchedEffect(uiState.todayPendingCount, uiState.pendingCount, uiState.completedCount) {
+        val clearedToday = previousTodayPending > 0 && uiState.todayPendingCount == 0 && uiState.completedCount > 0
+        val clearedAll = previousAllPending > 0 && uiState.pendingCount == 0 && uiState.completedCount > 0
+        if (clearedToday || clearedAll) {
+            celebrationTrigger += 1
+            praiseNoteIndex = (praiseNoteIndex + 1 + Random.nextInt(3)) % LoveConfig.COMPLETION_PRAISE_NOTES.size
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
+        previousTodayPending = uiState.todayPendingCount
+        previousAllPending = uiState.pendingCount
+    }
 
     // 支持从桌面小组件点击标题直达指定待办编辑页
     LaunchedEffect(externalEditTodoId, uiState.allItems) {
@@ -191,218 +243,47 @@ fun MainScreen(
         }
     }
 
-    val blueAccent = if (dark) AppleBlueDark else AppleBlue
+    val primaryAccent = MaterialTheme.colorScheme.primary
     val redAccent = if (dark) AppleRedDark else AppleRed
     val greenAccent = if (dark) AppleGreenDark else AppleGreen
     val orangeAccent = if (dark) AppleOrangeDark else AppleOrange
-    val allAccent = if (dark) Color(0xFF636366) else Color(0xFF3A3A3C)
+    val allAccent = MaterialTheme.colorScheme.secondary
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = {
-                    editingItem = null
-                    showEditor = true
-                },
-                shape = CircleShape,
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = Color.White,
-                modifier = Modifier.navigationBarsPadding()
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = "新提醒", modifier = Modifier.size(20.dp))
-                Spacer(modifier = Modifier.width(5.dp))
-                Text(text = "新提醒", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-            }
-        }
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            // 1. Apple 大标题栏
-            item(key = "apple_header") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+    val currentHour = remember(loveStats.today) { LocalTime.now().hour }
+    val greetingText = remember(currentHour) { LoveConfig.greetingForHour(currentHour) }
+    val allTodayCleared = uiState.todayPendingCount == 0 && uiState.completedCount > 0 && uiState.pendingCount == 0
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            floatingActionButton = {
+                ExtendedFloatingActionButton(
+                    onClick = {
+                        editingItem = null
+                        showEditor = true
+                    },
+                    shape = CircleShape,
+                    containerColor = primaryAccent,
+                    contentColor = Color.White,
+                    modifier = Modifier.navigationBarsPadding()
                 ) {
-                    Column {
-                        Text(
-                            text = DateTimeUtil.formatHeaderDate(),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "提醒事项",
-                            fontSize = 30.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.5).sp,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                    }
-
-                    Box {
-                        Surface(
-                            onClick = { onSetShowSettingsSheet(true) },
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surface
-                        ) {
-                            Box(modifier = Modifier.size(38.dp), contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Tune,
-                                    contentDescription = "灵动岛、小组件与备份设置",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                        if (!healthStatus.coreReady || otaUiState is OtaUiState.Available) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(1.dp)
-                                    .size(9.dp)
-                                    .clip(CircleShape)
-                                    .background(if (otaUiState is OtaUiState.Available) redAccent else orangeAccent)
-                            )
-                        }
-                    }
+                    Icon(Icons.Rounded.Add, contentDescription = "新提醒", modifier = Modifier.size(20.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(text = "新提醒", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                 }
             }
-
-            // 1.5 OTA 升级横幅
-            if (otaUiState is OtaUiState.Available) {
-                item(key = "ota_banner") {
-                    Surface(
-                        onClick = { onSetShowSettingsSheet(true) },
-                        shape = RoundedCornerShape(16.dp),
-                        color = blueAccent.copy(alpha = 0.12f),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Rounded.SystemUpdate, null, tint = blueAccent, modifier = Modifier.size(19.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "发现新版本 v${otaUiState.info.versionName}，点击查看更新",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = blueAccent
-                                )
-                            }
-                            Text("升级", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = blueAccent)
-                        }
-                    }
-                }
-            }
-
-            // 1.6 权限回检即时状态条
-            if (lastVerificationFeedback != null && !showStartupPermissionDialog && !showSettingsSheet) {
-                item(key = "verification_feedback") {
-                    val fbColor = if (lastVerificationFeedback.succeeded) greenAccent else orangeAccent
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = fbColor.copy(alpha = 0.12f),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = if (lastVerificationFeedback.succeeded) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
-                                contentDescription = null,
-                                tint = fbColor,
-                                modifier = Modifier.size(17.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = lastVerificationFeedback.message,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = fbColor,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (!lastVerificationFeedback.succeeded) {
-                                TextButton(onClick = { onLaunchSettingCheck(lastVerificationFeedback.setting) }) {
-                                    Text("重试", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = fbColor)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 2. Apple 2×2 智能汇总网格
-            item(key = "apple_bento_grid") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        AppleSummaryTile(
-                            title = TodoFilter.TODAY.label,
-                            count = uiState.todayPendingCount,
-                            icon = Icons.Rounded.Today,
-                            accentColor = blueAccent,
-                            selected = uiState.filter == TodoFilter.TODAY,
-                            onClick = { onSelectFilter(TodoFilter.TODAY) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        AppleSummaryTile(
-                            title = TodoFilter.SCHEDULED.label,
-                            count = uiState.scheduledCount,
-                            icon = Icons.Rounded.CalendarMonth,
-                            accentColor = redAccent,
-                            selected = uiState.filter == TodoFilter.SCHEDULED,
-                            onClick = { onSelectFilter(TodoFilter.SCHEDULED) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        AppleSummaryTile(
-                            title = TodoFilter.ALL.label,
-                            count = uiState.pendingCount,
-                            icon = Icons.Rounded.Inbox,
-                            accentColor = allAccent,
-                            selected = uiState.filter == TodoFilter.ALL,
-                            onClick = { onSelectFilter(TodoFilter.ALL) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        AppleSummaryTile(
-                            title = TodoFilter.COMPLETED.label,
-                            count = uiState.completedCount,
-                            icon = Icons.Rounded.CheckCircle,
-                            accentColor = greenAccent,
-                            selected = uiState.filter == TodoFilter.COMPLETED,
-                            onClick = { onSelectFilter(TodoFilter.COMPLETED) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-
-            // 3. 分区标题 + 分组极简胶囊筛选条
-            item(key = "section_header") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ) { innerPadding ->
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .padding(innerPadding),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(13.dp)
+            ) {
+                // 1. 专属时段问候大标题栏 + 换肤 / 设置按钮
+                item(key = "love_header") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -410,129 +291,371 @@ fun MainScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = uiState.filter.sectionTitle,
-                                fontSize = 18.sp,
+                                text = "${DateTimeUtil.formatHeaderDate()} · $greetingText",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "提醒事项",
+                                fontSize = 30.sp,
                                 fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.5).sp,
                                 color = MaterialTheme.colorScheme.onBackground
                             )
-                            if (uiState.overdueCount > 0 && uiState.filter != TodoFilter.COMPLETED) {
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "${uiState.overdueCount} 项逾期",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = redAccent
-                                )
-                            }
                         }
 
-                        when {
-                            uiState.filter == TodoFilter.COMPLETED && uiState.completedCount > 0 -> {
-                                TextButton(
-                                    onClick = onClearCompleted,
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                                ) {
-                                    Text(text = "清除全部", fontSize = 13.sp, color = redAccent)
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            // 一键换肤按钮
+                            Surface(
+                                onClick = { onSetShowThemeSheet(true) },
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surface
+                            ) {
+                                Box(modifier = Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Palette,
+                                        contentDescription = "切换专属皮肤",
+                                        tint = primaryAccent,
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                 }
                             }
 
-                            healthStatus.widgetPinnedCount == 0 -> {
-                                TextButton(
-                                    onClick = { onLaunchSettingCheck(CheckableSetting.PIN_WIDGET) },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                            // 锁屏、小组件与提醒设置按钮
+                            Box {
+                                Surface(
+                                    onClick = { onSetShowSettingsSheet(true) },
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surface
                                 ) {
-                                    Text(
-                                        text = "+ 桌面小组件",
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = blueAccent
+                                    Box(modifier = Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Tune,
+                                            contentDescription = "小组件、锁屏与提醒设置",
+                                            tint = primaryAccent,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                                if (!healthStatus.coreReady || otaUiState is OtaUiState.Available) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(1.dp)
+                                            .size(9.dp)
+                                            .clip(CircleShape)
+                                            .background(if (otaUiState is OtaUiState.Available) redAccent else orangeAccent)
                                     )
                                 }
                             }
                         }
                     }
+                }
 
-                    // 极简分组胶囊（全部分组 / 工作 / 生活 / 购物）
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        CategoryPill(
-                            label = "全部分组",
-                            dotColor = null,
-                            selected = uiState.selectedCategory == null,
-                            onClick = { onSelectCategory(null) }
+                // 1.2 恋爱纪念日精致胶囊卡片（单击打开时光卡，连点天数/爱心 5 次触发隐藏小信）
+                item(key = "love_anniversary_card") {
+                    LoveAnniversaryBannerCard(
+                        stats = loveStats,
+                        onOpenTimeCard = { showTimeCardSheet = true },
+                        onTriggerSecretLetter = { showSecretLetterDialog = true }
+                    )
+                }
+
+                // 1.4 今日全部完成暖心夸夸小纸条（点击可切换下一条）
+                if (allTodayCleared || (uiState.filter == TodoFilter.TODAY && uiState.todayPendingCount == 0 && uiState.completedCount > 0)) {
+                    item(key = "all_done_praise") {
+                        AllDonePraiseCard(
+                            noteIndex = praiseNoteIndex,
+                            onNextNote = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                praiseNoteIndex = (praiseNoteIndex + 1) % LoveConfig.COMPLETION_PRAISE_NOTES.size
+                            }
                         )
-                        listOf(TodoCategory.WORK, TodoCategory.LIFE, TodoCategory.SHOPPING).forEach { cat ->
-                            CategoryPill(
-                                label = cat.label,
-                                dotColor = cat.dotColor(),
-                                selected = uiState.selectedCategory == cat,
-                                onClick = { onSelectCategory(if (uiState.selectedCategory == cat) null else cat) }
+                    }
+                }
+
+                // 1.5 手动配置专属源后若发现新版本显示升级条
+                if (otaUiState is OtaUiState.Available) {
+                    item(key = "ota_banner") {
+                        Surface(
+                            onClick = { onSetShowSettingsSheet(true) },
+                            shape = RoundedCornerShape(16.dp),
+                            color = primaryAccent.copy(alpha = 0.12f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Rounded.SystemUpdate, null, tint = primaryAccent, modifier = Modifier.size(19.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "发现专属版新版本 v${otaUiState.info.versionName}，点击查看",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = primaryAccent
+                                    )
+                                }
+                                Text("升级", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = primaryAccent)
+                            }
+                        }
+                    }
+                }
+
+                // 1.6 权限回检即时状态条
+                if (lastVerificationFeedback != null && !showStartupPermissionDialog && !showSettingsSheet) {
+                    item(key = "verification_feedback") {
+                        val fbColor = if (lastVerificationFeedback.succeeded) greenAccent else orangeAccent
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = fbColor.copy(alpha = 0.12f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = if (lastVerificationFeedback.succeeded) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+                                    contentDescription = null,
+                                    tint = fbColor,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = lastVerificationFeedback.message,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = fbColor,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (!lastVerificationFeedback.succeeded) {
+                                    TextButton(onClick = { onLaunchSettingCheck(lastVerificationFeedback.setting) }) {
+                                        Text("重试", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = fbColor)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 2. 2×2 智能汇总网格（配色随皮肤柔和协调）
+                item(key = "apple_bento_grid") {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            AppleSummaryTile(
+                                title = TodoFilter.TODAY.label,
+                                count = uiState.todayPendingCount,
+                                icon = Icons.Rounded.Today,
+                                accentColor = primaryAccent,
+                                selected = uiState.filter == TodoFilter.TODAY,
+                                onClick = { onSelectFilter(TodoFilter.TODAY) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            AppleSummaryTile(
+                                title = TodoFilter.SCHEDULED.label,
+                                count = uiState.scheduledCount,
+                                icon = Icons.Rounded.CalendarMonth,
+                                accentColor = redAccent,
+                                selected = uiState.filter == TodoFilter.SCHEDULED,
+                                onClick = { onSelectFilter(TodoFilter.SCHEDULED) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            AppleSummaryTile(
+                                title = TodoFilter.ALL.label,
+                                count = uiState.pendingCount,
+                                icon = Icons.Rounded.Inbox,
+                                accentColor = allAccent,
+                                selected = uiState.filter == TodoFilter.ALL,
+                                onClick = { onSelectFilter(TodoFilter.ALL) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            AppleSummaryTile(
+                                title = TodoFilter.COMPLETED.label,
+                                count = uiState.completedCount,
+                                icon = Icons.Rounded.CheckCircle,
+                                accentColor = greenAccent,
+                                selected = uiState.filter == TodoFilter.COMPLETED,
+                                onClick = { onSelectFilter(TodoFilter.COMPLETED) },
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
                 }
-            }
 
-            // 4. Apple 纯净分组列表（去掉垃圾桶图标，支持左滑删除 / 右滑顺延1天）
-            item(key = "apple_grouped_list") {
-                if (uiState.visibleItems.isEmpty()) {
-                    AppleEmptyCard(
-                        filter = uiState.filter,
-                        onCreateClick = {
-                            editingItem = null
-                            showEditor = true
-                        }
-                    )
-                } else {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            uiState.visibleItems.forEachIndexed { index, item ->
-                                SwipeableAppleTodoRow(
-                                    item = item,
-                                    redAccent = redAccent,
-                                    orangeAccent = orangeAccent,
-                                    onToggle = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onToggleComplete(item.id)
-                                    },
-                                    onClick = {
-                                        editingItem = item
-                                        showEditor = true
-                                    },
-                                    onSwipeDelete = { handleDeleteWithUndo(item) },
-                                    onSwipePostpone = { handlePostpone(item) }
+                // 3. 分区标题 + 分组极简胶囊筛选条
+                item(key = "section_header") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = uiState.filter.sectionTitle,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onBackground
                                 )
-                                if (index < uiState.visibleItems.lastIndex) {
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(start = 52.dp),
-                                        thickness = 0.5.dp,
-                                        color = MaterialTheme.colorScheme.outlineVariant
+                                if (uiState.overdueCount > 0 && uiState.filter != TodoFilter.COMPLETED) {
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "${uiState.overdueCount} 项逾期",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = redAccent
                                     )
                                 }
                             }
+
+                            when {
+                                uiState.filter == TodoFilter.COMPLETED && uiState.completedCount > 0 -> {
+                                    TextButton(
+                                        onClick = onClearCompleted,
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(text = "清除全部", fontSize = 13.sp, color = redAccent)
+                                    }
+                                }
+
+                                healthStatus.widgetPinnedCount == 0 -> {
+                                    TextButton(
+                                        onClick = { onLaunchSettingCheck(CheckableSetting.PIN_WIDGET) },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = "+ 桌面小组件",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = primaryAccent
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // 极简分组胶囊（全部分组 / 工作 / 生活 / 购物）
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            CategoryPill(
+                                label = "全部分组",
+                                dotColor = null,
+                                selected = uiState.selectedCategory == null,
+                                onClick = { onSelectCategory(null) }
+                            )
+                            listOf(TodoCategory.WORK, TodoCategory.LIFE, TodoCategory.SHOPPING).forEach { cat ->
+                                CategoryPill(
+                                    label = cat.label,
+                                    dotColor = cat.dotColor(),
+                                    selected = uiState.selectedCategory == cat,
+                                    onClick = { onSelectCategory(if (uiState.selectedCategory == cat) null else cat) }
+                                )
+                            }
                         }
                     }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "提示：右滑顺延 1 天 · 左滑删除（支持撤销）",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                        modifier = Modifier.padding(start = 6.dp)
-                    )
+                }
+
+                // 4. 纯净分组列表（支持左滑删除 / 右滑顺延 1 天）
+                item(key = "apple_grouped_list") {
+                    if (uiState.visibleItems.isEmpty()) {
+                        AppleEmptyCard(
+                            filter = uiState.filter,
+                            onCreateClick = {
+                                editingItem = null
+                                showEditor = true
+                            }
+                        )
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                uiState.visibleItems.forEachIndexed { index, item ->
+                                    key(item.id) {
+                                        SwipeableAppleTodoRow(
+                                            item = item,
+                                            redAccent = redAccent,
+                                            orangeAccent = orangeAccent,
+                                            onToggle = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onToggleComplete(item.id)
+                                            },
+                                            onClick = {
+                                                editingItem = item
+                                                showEditor = true
+                                            },
+                                            onSwipeDelete = { handleDeleteWithUndo(item) },
+                                            onSwipePostpone = { handlePostpone(item) }
+                                        )
+                                        if (index < uiState.visibleItems.lastIndex) {
+                                            HorizontalDivider(
+                                                modifier = Modifier.padding(start = 52.dp),
+                                                thickness = 0.5.dp,
+                                                color = MaterialTheme.colorScheme.outlineVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "提示：右滑顺延 1 天 · 左滑删除（支持撤销）",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                            modifier = Modifier.padding(start = 6.dp)
+                        )
+                    }
                 }
             }
+        }
+
+        // 轻盈爱心 / 星光粒子庆祝层
+        CelebrationParticlesOverlay(
+            triggerKey = celebrationTrigger,
+            onFinished = {}
+        )
+
+        // 全屏启动欢迎页（首次仪式感 / 日常轻开屏 / 特殊日期限定）
+        if (splashMode != SplashLaunchMode.NONE) {
+            LoveSplashOverlay(
+                mode = splashMode,
+                stats = loveStats,
+                onFinish = onSplashFinished
+            )
         }
     }
 
@@ -568,7 +691,50 @@ fun MainScreen(
         )
     }
 
-    if (showStartupPermissionDialog) {
+    if (showTimeCardSheet) {
+        OurTimeCardSheet(
+            stats = loveStats,
+            onDismiss = { showTimeCardSheet = false },
+            onTriggerSecretLetter = { showSecretLetterDialog = true }
+        )
+    }
+
+    if (showSecretLetterDialog) {
+        SecretLetterDialog(
+            stats = loveStats,
+            onDismiss = { showSecretLetterDialog = false }
+        )
+    }
+
+    if (showSpecialDayDialog && splashMode == SplashLaunchMode.NONE) {
+        SpecialDayBlessingDialog(
+            stats = loveStats,
+            onDismiss = onDismissSpecialDayDialog
+        )
+    }
+
+    if (showOtaUpdateDialog && splashMode == SplashLaunchMode.NONE && !showStartupPermissionDialog && !showSpecialDayDialog) {
+        LoveUpdateDialog(
+            otaUiState = otaUiState,
+            onUpdateNow = onDownloadAndInstallOta,
+            onDismiss = onDismissOtaUpdateDialog
+        )
+    }
+
+    if (showThemeSheet) {
+        ThemeSkinSheet(
+            currentSkin = currentSkin,
+            splashEnabled = splashEnabled,
+            widgetLoveBadgeEnabled = healthStatus.widgetLoveBadgeEnabled,
+            onSelectSkin = onSelectSkin,
+            onToggleSplashEnabled = onToggleSplashEnabled,
+            onToggleWidgetLoveBadge = onToggleWidgetLoveBadge,
+            onReplayFirstWelcome = onReplayFirstWelcome,
+            onDismiss = { onSetShowThemeSheet(false) }
+        )
+    }
+
+    if (showStartupPermissionDialog && splashMode == SplashLaunchMode.NONE) {
         StartupPermissionCheckDialog(
             status = healthStatus,
             lastFeedback = lastVerificationFeedback,
@@ -578,40 +744,43 @@ fun MainScreen(
     }
 
     if (showSettingsSheet) {
-        OriginOsGuideSheet(
+        ColorOsGuideSheet(
             status = healthStatus,
+            currentSkin = currentSkin,
+            splashEnabled = splashEnabled,
             lastFeedback = lastVerificationFeedback,
             otaUiState = otaUiState,
-            otaFeedUrl = otaFeedUrl,
             otaAutoPushEnabled = otaAutoPushEnabled,
             onDismiss = { onSetShowSettingsSheet(false) },
+            onOpenSkinPicker = { onSetShowThemeSheet(true) },
+            onToggleSplashEnabled = onToggleSplashEnabled,
+            onReplayFirstWelcome = onReplayFirstWelcome,
+            onToggleWidgetLoveBadge = onToggleWidgetLoveBadge,
             onLaunchSettingCheck = onLaunchSettingCheck,
             onToggleDynamicIsland = onToggleDynamicIsland,
             onToggleDynamicIslandPreAlert = onToggleDynamicIslandPreAlert,
             onAdjustIslandTopOffset = onAdjustIslandTopOffset,
+            onPreviewDynamicIsland = onPreviewDynamicIsland,
             onToggleLockScreenTodo = onToggleLockScreenTodo,
             onTestLockScreenTodo = onTestLockScreenTodo,
             onOpenLockScreenChannelSettings = onOpenLockScreenChannelSettings,
             onChangeWidgetOpacity = onChangeWidgetOpacity,
-            onPreviewDynamicIsland = onPreviewDynamicIsland,
             onExportBackup = onExportBackup,
             onImportBackup = onImportBackup,
-            onSaveOtaFeedUrl = onSaveOtaFeedUrl,
             onToggleOtaAutoPush = onToggleOtaAutoPush,
             onCheckOtaNow = onCheckOtaNow,
-            onDownloadAndInstallOta = onDownloadAndInstallOta,
-            onTestOtaPush = onTestOtaPush
+            onDownloadAndInstallOta = onDownloadAndInstallOta
         )
     }
 
-    if (showVivoManualConfirmDialog) {
-        VivoManualConfirmDialog(
-            onConfirmed = { onConfirmVivoBackground(true) },
+    if (showColorOsManualConfirmDialog) {
+        ColorOsManualConfirmDialog(
+            onConfirmed = { onConfirmColorOsBackground(true) },
             onRetry = {
-                onDismissVivoConfirmDialog()
-                onLaunchSettingCheck(CheckableSetting.VIVO_AUTOSTART)
+                onDismissColorOsConfirmDialog()
+                onLaunchSettingCheck(CheckableSetting.COLOROS_BACKGROUND)
             },
-            onDismiss = onDismissVivoConfirmDialog
+            onDismiss = onDismissColorOsConfirmDialog
         )
     }
 }
@@ -662,21 +831,29 @@ private fun SwipeableAppleTodoRow(
     onSwipeDelete: () -> Unit,
     onSwipePostpone: () -> Unit
 ) {
+    val latestDelete by rememberUpdatedState(onSwipeDelete)
+    val latestPostpone by rememberUpdatedState(onSwipePostpone)
     val dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
             when (value) {
                 SwipeToDismissBoxValue.EndToStart -> {
-                    onSwipeDelete()
+                    latestDelete()
                     true
                 }
                 SwipeToDismissBoxValue.StartToEnd -> {
-                    onSwipePostpone()
-                    false // 顺延后自动弹回原位
+                    latestPostpone()
+                    false
                 }
-                SwipeToDismissBoxValue.Settled -> false
+                SwipeToDismissBoxValue.Settled -> true
             }
         }
     )
+
+    LaunchedEffect(item.id) {
+        if (dismissState.currentValue != SwipeToDismissBoxValue.Settled) {
+            dismissState.snapTo(SwipeToDismissBoxValue.Settled)
+        }
+    }
 
     SwipeToDismissBox(
         state = dismissState,
@@ -936,7 +1113,7 @@ private fun AppleEmptyCard(
     onCreateClick: () -> Unit
 ) {
     val (title, subtitle) = when (filter) {
-        TodoFilter.TODAY -> "今天没有到期提醒" to "享受专注的一天，或点击右下角新建"
+        TodoFilter.TODAY -> "今天没有到期提醒" to "享受轻松惬意的一天，或点击右下角新建"
         TodoFilter.SCHEDULED -> "暂无定时计划" to "输入“明天下午3点开会”可智能解析提醒时间"
         TodoFilter.ALL -> "暂无提醒事项" to "点击右下角「新提醒」或下拉控制中心「轻记快记」磁贴记录"
         TodoFilter.COMPLETED -> "暂无已完成事项" to "勾选完成后的待办将收纳在这里"
